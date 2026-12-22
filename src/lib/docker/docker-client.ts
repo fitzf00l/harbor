@@ -249,6 +249,71 @@ export class DockerClient {
     }
   }
 
+  public async getIconHints(name: string, unraidHost: string): Promise<{ webUrl: string; imageSource?: string } | null> {
+    if (!name || name.includes('..') || /[\\/]/.test(name)) return null;
+    try {
+      const inspect = await this.request<{
+        Name?: string;
+        Image?: string;
+        Config?: { Image?: string; Labels?: Record<string, string> };
+        HostConfig?: {
+          NetworkMode?: string;
+          PortBindings?: Record<string, Array<{ HostIp?: string; HostPort?: string }> | null>;
+        };
+        NetworkSettings?: {
+          Ports?: Record<string, Array<{ HostIp?: string; HostPort?: string }> | null> | null;
+        };
+      }>(`/containers/${encodeURIComponent(name)}/json`, 'GET', 2500);
+
+      const labels = inspect.Config?.Labels;
+      const image = inspect.Config?.Image || inspect.Image || '';
+      const rawName = (inspect.Name || name).replace(/^\//, '');
+      const preset = findPreset(rawName, image);
+      const hostNetwork = (inspect.HostConfig?.NetworkMode || '').toLowerCase() === 'host';
+      const bindings = inspect.NetworkSettings?.Ports && Object.values(inspect.NetworkSettings.Ports).some((hosts) => hosts && hosts.length > 0)
+        ? inspect.NetworkSettings.Ports
+        : inspect.HostConfig?.PortBindings;
+      const ports: ContainerPort[] = [];
+      if (bindings) {
+        for (const [key, hosts] of Object.entries(bindings)) {
+          const slash = key.lastIndexOf('/');
+          const privatePort = parseInt(slash >= 0 ? key.slice(0, slash) : key, 10);
+          const type = ((slash >= 0 ? key.slice(slash + 1) : 'tcp') || 'tcp').toLowerCase() as 'tcp' | 'udp';
+          if (!Number.isFinite(privatePort)) continue;
+          if (!hosts || hosts.length === 0) {
+            ports.push({ privatePort, type });
+            continue;
+          }
+          for (const host of hosts) {
+            const publicPort = host.HostPort ? parseInt(host.HostPort, 10) : undefined;
+            ports.push({
+              privatePort,
+              publicPort: publicPort && Number.isFinite(publicPort) ? publicPort : undefined,
+              type,
+              ip: host.HostIp,
+            });
+          }
+        }
+      }
+
+      const resolved = resolveWebTarget(
+        unraidHost,
+        ports,
+        labels,
+        hostNetwork,
+        preset?.defaultPort,
+        preset?.webPath || '',
+        Boolean(preset?.hideWebUi),
+      );
+      return {
+        webUrl: resolved.webUrl,
+        imageSource: labels?.['org.opencontainers.image.source'] || labels?.['org.opencontainers.image.url'],
+      };
+    } catch {
+      return null;
+    }
+  }
+
   public async listContainers(unraidHost: string = '192.168.0.180'): Promise<ContainerItem[]> {
     const rawContainers = await this.request<RawDockerContainer[]>('/containers/json?all=1');
     const selfId = os.hostname().toLowerCase();

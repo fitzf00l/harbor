@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 interface ContainerIconProps {
   name: string;
@@ -19,6 +19,10 @@ export function ContainerIcon({
 }: ContainerIconProps) {
   const [failed, setFailed] = useState(false);
   const letter = (name.match(/[a-z0-9]/i)?.[0] || '?').toUpperCase();
+
+  useEffect(() => {
+    setFailed(false);
+  }, [iconUrl]);
 
   if (failed || !iconUrl) {
     return (
