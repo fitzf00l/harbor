@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { isPublicDemo } from '@/lib/demo/public-demo';
 import { getDemoSeerrDiscover, getDemoSeerrRequests, searchDemoSeerr } from '@/lib/demo/demo-widgets';
+import { readWidgetCache, writeWidgetCache } from '@/lib/cache/harbor-cache';
 
 interface SearchResult {
   id: number;
@@ -102,10 +103,29 @@ export function SeerrWidget({
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [searching, setSearching] = useState(false);
+  const requestsRef = useRef(requests);
+  const rowsRef = useRef(rows);
+  const [countReady, setCountReady] = useState(false);
+  requestsRef.current = requests;
+  rowsRef.current = rows;
 
   useEffect(() => {
+    if (!countReady) return;
     onRequestCount?.(requests.length);
-  }, [requests.length, onRequestCount]);
+  }, [countReady, requests.length, onRequestCount]);
+
+  useLayoutEffect(() => {
+    if (isPublicDemo()) {
+      setCountReady(true);
+      return;
+    }
+    const cached = readWidgetCache<RequestItem, DiscoverRow>('seerr');
+    if (cached) {
+      setRequests(cached.requests);
+      setRows(cached.rows);
+    }
+    setCountReady(true);
+  }, []);
 
   const loadRequests = () => {
     if (isPublicDemo()) {
@@ -116,7 +136,12 @@ export function SeerrWidget({
       .then(async (response) => {
         const body = (await response.json()) as { requests?: RequestItem[]; error?: string };
         if (!response.ok) throw new Error(body.error || 'Seerr is unavailable');
-        setRequests(body.requests || []);
+        const requests = body.requests || [];
+        setRequests(requests);
+        writeWidgetCache('seerr', {
+          requests,
+          rows: rowsRef.current.length > 0 ? rowsRef.current : readWidgetCache<RequestItem, DiscoverRow>('seerr')?.rows || [],
+        });
       })
       .catch((err: unknown) => {
         setError(err instanceof Error ? err.message : 'Seerr is unavailable');
@@ -134,7 +159,12 @@ export function SeerrWidget({
       .then(async (response) => {
         const body = (await response.json()) as { rows?: DiscoverRow[]; error?: string };
         if (!response.ok) throw new Error(body.error || 'Seerr is unavailable');
-        setRows(body.rows || []);
+        const rows = body.rows || [];
+        setRows(rows);
+        writeWidgetCache('seerr', {
+          requests: requestsRef.current.length > 0 ? requestsRef.current : readWidgetCache<RequestItem, DiscoverRow>('seerr')?.requests || [],
+          rows,
+        });
         setError(null);
       })
       .catch((err: unknown) => {

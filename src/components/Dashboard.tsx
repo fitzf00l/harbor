@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import { Header } from './Header';
 import { FilterBar } from './FilterBar';
 import { ContainerCard } from './ContainerCard';
@@ -17,6 +17,7 @@ import { ContainerItem, DashboardSettings, ContainersApiResponse } from '@/types
 import { compareCategories } from '@/lib/docker/presets';
 import { getDemoContainers } from '@/lib/docker/demo-data';
 import { isPublicDemo } from '@/lib/demo/public-demo';
+import { clearHarborCache, readAuthRequired, readSnapshot, writeAuthRequired, writeSnapshot } from '@/lib/cache/harbor-cache';
 import { AlertCircle, RefreshCw, Layers } from 'lucide-react';
 
 const PUBLIC_DEMO = isPublicDemo();
@@ -54,6 +55,8 @@ export function Dashboard() {
   const [authReady, setAuthReady] = useState(PUBLIC_DEMO);
   const [authLocked, setAuthLocked] = useState(false);
   const [authEnabled, setAuthEnabled] = useState(false);
+  const [bootstrapped, setBootstrapped] = useState(PUBLIC_DEMO);
+  const [containersReady, setContainersReady] = useState(PUBLIC_DEMO);
 
   // View & Filter states
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -76,10 +79,61 @@ export function Dashboard() {
   const [configReady, setConfigReady] = useState(false);
   const customizedRef = useRef(false);
   const demoContainersRef = useRef<ContainerItem[] | null>(null);
+  const containersRef = useRef<ContainerItem[]>([]);
+  const countsRef = useRef({ comingUp: 0, requests: 0 });
 
   useEffect(() => {
     document.title = settings.dashboardName || 'Harbor';
   }, [settings.dashboardName]);
+
+  useEffect(() => {
+    containersRef.current = containers;
+  }, [containers]);
+
+  useEffect(() => {
+    countsRef.current = { comingUp: comingUpCount, requests: requestCount };
+  }, [comingUpCount, requestCount]);
+
+  useLayoutEffect(() => {
+    if (PUBLIC_DEMO) return;
+    if (readAuthRequired()) {
+      setAuthEnabled(true);
+      setAuthLocked(true);
+    }
+    try {
+      const saved = localStorage.getItem('unraid_dashboard_settings');
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<DashboardSettings>;
+        setSettings((current) => ({
+          ...current,
+          ...parsed,
+          dashboardName: parsed.dashboardName?.trim() || current.dashboardName,
+          hiddenContainers: parsed.hiddenContainers ?? current.hiddenContainers,
+          containerOrder: parsed.containerOrder ?? current.containerOrder,
+          positions: parsed.positions ?? current.positions,
+          categoryList: parsed.categoryList ?? current.categoryList,
+          categorySizes: parsed.categorySizes ?? current.categorySizes,
+          categoryFrames: parsed.categoryFrames ?? current.categoryFrames,
+          customUrls: parsed.customUrls ?? current.customUrls,
+          customCategories: parsed.customCategories ?? current.customCategories,
+        }));
+      }
+    } catch {
+      // Keep the default board if the saved settings cannot be read.
+    }
+    const snapshot = readSnapshot();
+    if (snapshot && snapshot.containers.length > 0) {
+      setContainers(snapshot.containers);
+      setSource(snapshot.source);
+      setConnected(snapshot.connected);
+      setDockerVersion(snapshot.dockerVersion);
+      setHostCpus(snapshot.hostCpus);
+      setComingUpCount(snapshot.comingUpCount || 0);
+      setRequestCount(snapshot.requestCount || 0);
+      setContainersReady(true);
+    }
+    setBootstrapped(true);
+  }, []);
 
   const applySettings = (next: DashboardSettings, writeFile: boolean) => {
     setSettings(next);
@@ -115,6 +169,7 @@ export function Dashboard() {
         if (cancelled) return;
         setAuthEnabled(body.required === true);
         setAuthLocked(body.required === true && body.authenticated !== true);
+        writeAuthRequired(body.required === true);
         setAuthReady(true);
       })
       .catch(() => {
@@ -272,6 +327,7 @@ export function Dashboard() {
         const res = await fetch(url);
         if (res.status === 401) {
           setAuthLocked(true);
+          setContainers([]);
           return;
         }
         data = await res.json();
@@ -279,10 +335,11 @@ export function Dashboard() {
 
       setHostCpus(PUBLIC_DEMO ? 8 : data.hostCpus);
       if (!data.success) {
-        setContainers([]);
+        if (containersRef.current.length === 0) setContainers([]);
         setSource(data.source || 'socket');
         setConnected(false);
         setErrorMessage(data.errorMessage || 'Docker is unavailable');
+        setContainersReady(true);
         return;
       }
 
@@ -311,9 +368,23 @@ export function Dashboard() {
         setConnected(data.connected);
         setDockerVersion(data.dockerVersion);
         setErrorMessage(data.errorMessage || null);
+        setContainersReady(true);
+        if (!PUBLIC_DEMO) {
+          writeSnapshot({
+            savedAt: Date.now(),
+            containers: processed,
+            source: data.source,
+            connected: data.connected,
+            dockerVersion: data.dockerVersion,
+            hostCpus: data.hostCpus,
+            comingUpCount: countsRef.current.comingUp,
+            requestCount: countsRef.current.requests,
+          });
+        }
       }
     } catch (err: unknown) {
       setErrorMessage(err instanceof Error ? err.message : 'Failed to fetch containers');
+      setContainersReady(true);
     } finally {
       setIsRefreshing(false);
       setRefreshSecondsLeft(settings.refreshInterval);
@@ -322,9 +393,9 @@ export function Dashboard() {
 
   // Initial fetch and on settings change, after the YAML backup has loaded
   useEffect(() => {
-    if (!configReady || authLocked) return;
+    if (!bootstrapped || !configReady || authLocked) return;
     fetchContainers();
-  }, [fetchContainers, configReady, authLocked]);
+  }, [fetchContainers, bootstrapped, configReady, authLocked]);
 
   // Auto-refresh countdown loop
   useEffect(() => {
@@ -667,10 +738,6 @@ export function Dashboard() {
     ];
   }, [containers, settings.unraidHost, comingUpCount, requestCount]);
 
-  if (!authReady) {
-    return <div className="min-h-screen" />;
-  }
-
   if (authLocked) {
     return (
       <LoginScreen
@@ -704,8 +771,10 @@ export function Dashboard() {
         authEnabled={authEnabled}
         onLogout={() => {
           void fetch('/api/auth/logout', { method: 'POST' }).then(() => {
+            clearHarborCache();
             setAuthLocked(true);
             setContainers([]);
+            setContainersReady(false);
           });
         }}
       />
@@ -792,7 +861,7 @@ export function Dashboard() {
         />
 
         {/* Container Listings (Grid or Table) */}
-        {filteredContainers.length === 0 &&
+        {containersReady && filteredContainers.length === 0 &&
         !(viewMode === 'minimal' && editingLayout && hiddenShortcutContainers.length > 0) &&
         !(viewMode === 'minimal' && selectedCategory !== 'All' && boardCategories.includes(selectedCategory)) &&
         !(viewMode === 'minimal' && editingLayout && selectedCategory === 'All' && !searchQuery.trim() && statusFilter === 'all') ? (

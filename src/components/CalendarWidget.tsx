@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import { isPublicDemo } from '@/lib/demo/public-demo';
 import { getDemoCalendar } from '@/lib/demo/demo-widgets';
+import { readCalendarCache, writeCalendarCache } from '@/lib/cache/harbor-cache';
 
 type Source = 'sonarr' | 'radarr' | 'chaptarr';
 type ComingUpView = 'list' | 'calendar';
@@ -79,6 +80,16 @@ export function CalendarWidget({
     if (saved === 'list' || saved === 'calendar') setView(saved);
   }, []);
 
+  const cacheKey = `${unraidHost}|${view}|${days}|${cursor.year}|${cursor.month}`;
+
+  useLayoutEffect(() => {
+    if (isPublicDemo()) return;
+    const cached = readCalendarCache<CalendarResponse>(cacheKey);
+    if (!cached) return;
+    setData(cached);
+    setLoading(false);
+  }, [cacheKey]);
+
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
@@ -99,6 +110,7 @@ export function CalendarWidget({
         if (!cancelled) {
           setData(body);
           setError(null);
+          if (!isPublicDemo()) writeCalendarCache(cacheKey, body);
         }
       })
       .catch(() => {
@@ -110,7 +122,7 @@ export function CalendarWidget({
     return () => {
       cancelled = true;
     };
-  }, [unraidHost, days, view, cursor.year, cursor.month]);
+  }, [unraidHost, days, view, cursor.year, cursor.month, cacheKey]);
 
   const events = useMemo(
     () => (data?.events || []).filter((event) => enabled[event.source]),
@@ -118,8 +130,9 @@ export function CalendarWidget({
   );
 
   useEffect(() => {
+    if (!data) return;
     onCount?.(events.length);
-  }, [events.length, onCount]);
+  }, [data, events.length, onCount]);
 
   const groups = useMemo(() => {
     const buckets = new Map<string, CalendarEvent[]>();
@@ -250,8 +263,8 @@ export function CalendarWidget({
         </div>
       )}
 
-      {loading && <p className="text-xs text-slate-400">Loading calendar…</p>}
-      {error && <p className="text-xs text-amber-300">{error}</p>}
+      {loading && !data && <p className="text-xs text-slate-400">Loading calendar…</p>}
+      {error && !data && <p className="text-xs text-amber-300">{error}</p>}
       {!loading && !error && view === 'list' && groups.length === 0 && (
         <p className="text-xs text-slate-400">Nothing scheduled in this window.</p>
       )}
