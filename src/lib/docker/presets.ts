@@ -4,6 +4,7 @@ export interface ContainerPreset {
   category: 'Media' | 'Arr Suite' | 'Downloads' | 'Smart Home' | 'Network & Core' | 'Cloud & Storage' | 'Monitoring & Mgmt' | 'Tools & Utilities';
   defaultPort: number;
   webPath?: string;
+  hideWebUi?: boolean;
   iconSlug: string;
   accentColor: string;
   description: string;
@@ -468,6 +469,7 @@ export const CONTAINER_PRESETS: ContainerPreset[] = [
     keywords: ['bookorbit-db', 'grimmory-db', 'mariadb', 'postgres', 'pgvector'],
     category: 'Tools & Utilities',
     defaultPort: 5432,
+    hideWebUi: true,
     iconSlug: 'postgres',
     accentColor: '#64748b',
     description: 'Database for another container',

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { SeerrWidget } from './SeerrWidget';
 import { SpokarrWidget } from './SpokarrWidget';
 
@@ -16,13 +16,28 @@ export function RequestWidget({
   seerrUrl,
   spokarrUrl,
   fill = false,
+  onCount,
 }: {
   unraidHost: string;
   seerrUrl?: string;
   spokarrUrl?: string;
   fill?: boolean;
+  onCount?: (count: number) => void;
 }) {
   const [tab, setTab] = useState<RequestTab>('seerr');
+  const [seerrCount, setSeerrCount] = useState(0);
+  const [spokarrCount, setSpokarrCount] = useState(0);
+
+  const updateSeerr = useCallback((count: number) => {
+    setSeerrCount(count);
+  }, []);
+  const updateSpokarr = useCallback((count: number) => {
+    setSpokarrCount(count);
+  }, []);
+
+  useEffect(() => {
+    onCount?.(seerrCount + spokarrCount);
+  }, [seerrCount, spokarrCount, onCount]);
 
   return (
     <section className={`${fill ? 'flex h-full min-h-0 flex-col' : 'glass-card rounded-2xl border border-slate-800/80 p-4 sm:p-5'}`}>
@@ -48,10 +63,10 @@ export function RequestWidget({
       </div>
 
       <div className={`${fill ? 'flex min-h-0 flex-1 flex-col overflow-hidden' : ''} ${tab === 'seerr' ? '' : 'hidden'}`}>
-        <SeerrWidget unraidHost={unraidHost} seerrUrl={seerrUrl} embedded fill={fill} />
+        <SeerrWidget unraidHost={unraidHost} seerrUrl={seerrUrl} embedded fill={fill} onRequestCount={updateSeerr} />
       </div>
       <div className={`${fill ? 'flex min-h-0 flex-1 flex-col overflow-hidden' : ''} ${tab === 'spokarr' ? '' : 'hidden'}`}>
-        <SpokarrWidget unraidHost={unraidHost} spokarrUrl={spokarrUrl} embedded fill={fill} />
+        <SpokarrWidget unraidHost={unraidHost} spokarrUrl={spokarrUrl} embedded fill={fill} onRequestCount={updateSpokarr} />
       </div>
     </section>
   );

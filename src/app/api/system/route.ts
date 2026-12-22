@@ -1,10 +1,13 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { dockerClient } from '@/lib/docker/docker-client';
+import { denyIfLocked } from '@/lib/auth/harbor-auth';
 import os from 'os';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const denied = denyIfLocked(request);
+  if (denied) return denied;
   const ping = await dockerClient.ping();
 
   return NextResponse.json({

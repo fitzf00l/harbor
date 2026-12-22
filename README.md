@@ -54,17 +54,24 @@ docker run -d \
   --label net.unraid.docker.webui='http://[IP]:[PORT:3000]/' \
   --label net.unraid.docker.icon='https://raw.githubusercontent.com/fitzf00l/harbor/main/public/harbor.png' \
   -p 8473:3000 \
-  -v /var/run/docker.sock:/var/run/docker.sock:ro \
+  -v /var/run/docker.sock:/var/run/docker.sock \
   -v /var/lib/docker/unraid/images:/unraid-icons:ro \
   -v /mnt/user/appdata/harbor:/config \
+  -v /mnt/cache/appdata/DockerImageConfig/sonarr/config:/integrations/sonarr:ro \
+  -v /mnt/cache/appdata/DockerImageConfig/radarr/config:/integrations/radarr:ro \
+  -v /mnt/cache/appdata/DockerImageConfig/chaptarr/config:/integrations/chaptarr:ro \
+  -v /mnt/cache/appdata/DockerImageConfig/seerr/config:/integrations/seerr:ro \
   -e UNRAID_HOST=192.168.0.180 \
+  -e TZ=America/Los_Angeles \
   --restart unless-stopped \
   unraid-container-dashboard
 ```
 
 Then open `http://192.168.0.180:8473`.
 
-The editable layout backup is `/mnt/user/appdata/harbor/harbor.yml`. Set `customized: true` after you edit it, then refresh Harbor.
+The editable layout backup is `/mnt/user/appdata/harbor/harbor.yml`. Set `customized: true` after you edit it, then refresh Harbor. Login stays off unless you turn on **Require login** in Settings.
+
+Spokarr uses a Harbor session file at `/mnt/user/appdata/harbor/spokarr.session`. Mount the folder that contains each app's `config.xml` or Seerr `settings.json` to `/integrations/<app>`.
 
 ---
 
@@ -73,22 +80,24 @@ The editable layout backup is `/mnt/user/appdata/harbor/harbor.yml`. Set `custom
 Create a `docker-compose.yml`:
 
 ```yaml
-version: '3.8'
-
 services:
-  unraid-dashboard:
+  harbor:
     build: .
     container_name: unraid-container-dashboard
     restart: unless-stopped
     ports:
       - "8473:3000"
     volumes:
-      # Mount Unraid's Docker socket read-only for secure status monitoring
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/run/docker.sock:/var/run/docker.sock
       - /var/lib/docker/unraid/images:/unraid-icons:ro
       - /mnt/user/appdata/harbor:/config
+      - /mnt/cache/appdata/DockerImageConfig/sonarr/config:/integrations/sonarr:ro
+      - /mnt/cache/appdata/DockerImageConfig/radarr/config:/integrations/radarr:ro
+      - /mnt/cache/appdata/DockerImageConfig/chaptarr/config:/integrations/chaptarr:ro
+      - /mnt/cache/appdata/DockerImageConfig/seerr/config:/integrations/seerr:ro
     environment:
       - UNRAID_HOST=192.168.0.180
+      - TZ=America/Los_Angeles
       - NODE_ENV=production
     labels:
       - net.unraid.docker.webui=http://[IP]:[PORT:3000]/
@@ -110,15 +119,13 @@ Then go to the **Docker** tab in Unraid and click **Add Container** to install i
 ## 💻 Running Locally (Development / Testing)
 
 ```bash
-cd unraid-dashboard
+cd harbor
 npm install
 npm run dev
 ```
 
 Open `http://localhost:3000`.
 
-- When running without a local Docker socket, the dashboard **automatically activates Demo Mode** with realistic simulated Unraid containers.
-- To connect to your remote Unraid server over TCP, either click the **Settings** gear icon in the UI or set:
-  ```bash
-  $env:DOCKER_HOST="tcp://192.168.0.180:2375"
-  ```
+- In development, Harbor shows sample containers when it cannot reach a Docker socket.
+- The production container shows an error instead of sample containers if Docker is unavailable.
+- Login is optional and off by default.

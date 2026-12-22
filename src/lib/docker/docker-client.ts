@@ -23,10 +23,26 @@ interface RawDockerContainer {
   HostConfig?: { NetworkMode?: string };
 }
 
+const NON_WEB_PORTS = new Set([5432, 5433, 3306, 3307, 3308, 27017, 6379, 11211, 9042]);
+
 function publishedHostPort(ports: ContainerPort[], containerPort: number, hostNetwork: boolean): number | undefined {
   if (hostNetwork) return containerPort;
   const mapped = ports.find((port) => port.privatePort === containerPort && port.publicPort && port.type === 'tcp');
   return mapped?.publicPort;
+}
+
+function launcherUrl(webUrl: string): string {
+  try {
+    const url = new URL(webUrl);
+    if (/\/system\/status\/?$/i.test(url.pathname)) {
+      url.pathname = '/';
+      url.search = '';
+      url.hash = '';
+    }
+    return url.toString();
+  } catch {
+    return webUrl.replace(/\/system\/status\/?$/i, '/');
+  }
 }
 
 function resolveWebTarget(
@@ -36,7 +52,13 @@ function resolveWebTarget(
   hostNetwork: boolean,
   presetPort: number | undefined,
   webPath: string,
+  hideWebUi: boolean,
 ): { webUrl: string; primaryPort?: number } {
+  if (hideWebUi || (presetPort !== undefined && NON_WEB_PORTS.has(presetPort))) {
+    const hostPort = presetPort ? publishedHostPort(ports, presetPort, hostNetwork) : undefined;
+    return { webUrl: '', primaryPort: hostPort };
+  }
+
   const label = labels?.['net.unraid.docker.webui']?.trim();
   if (label) {
     let unresolved = false;
@@ -53,7 +75,7 @@ function resolveWebTarget(
         return String(hostPort);
       });
     if (!unresolved && /^https?:\/\//i.test(webUrl) && !webUrl.includes('[PORT:')) {
-      return { webUrl, primaryPort: labelPort };
+      return { webUrl: launcherUrl(webUrl), primaryPort: labelPort };
     }
   }
 
@@ -66,12 +88,12 @@ function resolveWebTarget(
     }
   }
   if (!hostPort && published.length > 0) {
-    const webPort = published.find((port) => port.privatePort !== 5432 && port.privatePort !== 3306);
+    const webPort = published.find((port) => !NON_WEB_PORTS.has(port.privatePort));
     hostPort = webPort?.publicPort;
   }
   if (!hostPort) return { webUrl: '' };
   return {
-    webUrl: `http://${unraidHost}:${hostPort}${webPath}`,
+    webUrl: launcherUrl(`http://${unraidHost}:${hostPort}${webPath}`),
     primaryPort: hostPort,
   };
 }
@@ -80,6 +102,8 @@ export class DockerClient {
   private socketPath: string | null = null;
   private httpHost: string | null = null;
   private httpPort: number = 2375;
+  private hostCpus = 0;
+  private lastCpu = new Map<string, { total: number; system: number }>();
 
   constructor() {
     const envDockerHost = process.env.DOCKER_HOST;
@@ -164,6 +188,17 @@ export class DockerClient {
     });
   }
 
+  public async getHostCpus(): Promise<number> {
+    if (this.hostCpus > 0) return this.hostCpus;
+    try {
+      const info = await this.request<{ NCPU?: number }>('/info', 'GET', 2500);
+      this.hostCpus = info.NCPU && info.NCPU > 0 ? info.NCPU : os.cpus().length || 1;
+    } catch {
+      this.hostCpus = os.cpus().length || 1;
+    }
+    return this.hostCpus;
+  }
+
   public async ping(): Promise<{ connected: boolean; version?: string; source: 'socket' | 'tcp' | 'none' }> {
     try {
       const info = await this.request<{ Version?: string }>('/version', 'GET', 2500);
@@ -218,7 +253,7 @@ export class DockerClient {
     const rawContainers = await this.request<RawDockerContainer[]>('/containers/json?all=1');
     const selfId = os.hostname().toLowerCase();
 
-    return Promise.all(rawContainers.filter((raw) => !isThisDashboard(raw, selfId)).map(async (raw) => {
+    const containers = await Promise.all(rawContainers.filter((raw) => !isThisDashboard(raw, selfId)).map(async (raw) => {
       // Docker container names start with /
       const rawName = raw.Names && raw.Names.length > 0 ? raw.Names[0].replace(/^\//, '') : raw.Id.substring(0, 12);
       const image = raw.Image || '';
@@ -247,6 +282,7 @@ export class DockerClient {
         hostNetwork,
         preset?.defaultPort,
         preset?.webPath || '',
+        Boolean(preset?.hideWebUi),
       );
       const primaryPort = resolved.primaryPort;
       const webUrl = resolved.webUrl;
@@ -287,8 +323,15 @@ export class DockerClient {
         iconUrl,
         accentColor,
         description,
+        dockerName: rawName,
       };
     }));
+
+    const counts = new Map<string, number>();
+    for (const container of containers) counts.set(container.name, (counts.get(container.name) || 0) + 1);
+    return containers.map((container) => (
+      (counts.get(container.name) || 0) > 1 ? { ...container, name: container.dockerName || container.name } : container
+    ));
   }
 
   public async getContainerStats(containerId: string): Promise<ContainerStats | null> {
@@ -299,10 +342,18 @@ export class DockerClient {
 
       if (!stats || !stats.cpu_stats) return null;
 
-      // Calculate CPU percent
+      // Calculate CPU percent. The first snapshot often has no usable delta, so keep the previous sample.
       let cpuPercent = 0;
-      const cpuDelta = stats.cpu_stats.cpu_usage.total_usage - (stats.precpu_stats?.cpu_usage?.total_usage || 0);
-      const systemDelta = stats.cpu_stats.system_cpu_usage - (stats.precpu_stats?.system_cpu_usage || 0);
+      const total = stats.cpu_stats.cpu_usage.total_usage || 0;
+      const system = stats.cpu_stats.system_cpu_usage || 0;
+      const previous = this.lastCpu.get(containerId);
+      let cpuDelta = total - (stats.precpu_stats?.cpu_usage?.total_usage || 0);
+      let systemDelta = system - (stats.precpu_stats?.system_cpu_usage || 0);
+      if ((systemDelta <= 0 || cpuDelta < 0) && previous) {
+        cpuDelta = total - previous.total;
+        systemDelta = system - previous.system;
+      }
+      this.lastCpu.set(containerId, { total, system });
       const onlineCpus = stats.cpu_stats.online_cpus || stats.cpu_stats.cpu_usage.percpu_usage?.length || 1;
 
       if (systemDelta > 0 && cpuDelta > 0) {

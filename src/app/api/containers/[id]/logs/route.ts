@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { dockerClient } from '@/lib/docker/docker-client';
+import { denyIfLocked } from '@/lib/auth/harbor-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -7,9 +8,11 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denied = denyIfLocked(request);
+  if (denied) return denied;
   const { id } = await params;
   const { searchParams } = new URL(request.url);
-  const tail = parseInt(searchParams.get('tail') || '100', 10);
+  const tail = Math.min(1000, Math.max(1, parseInt(searchParams.get('tail') || '100', 10) || 100));
 
   if (id.startsWith('demo-')) {
     const timestamp = new Date().toISOString();
