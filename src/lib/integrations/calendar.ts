@@ -8,6 +8,7 @@ export interface CalendarEvent {
   subtitle: string;
   available: boolean;
   poster?: string;
+  url?: string;
 }
 
 export interface CalendarSourceStatus {
@@ -60,7 +61,7 @@ async function loadSonarr(unraidHost: string, start: string, end: string): Promi
     seasonNumber?: number;
     episodeNumber?: number;
     hasFile?: boolean;
-    series?: { title?: string; images?: ArrImage[] };
+    series?: { title?: string; titleSlug?: string; images?: ArrImage[] };
   }>>(service, `/api/v3/calendar?start=${start}&end=${end}&includeSeries=true&unmonitored=false`);
 
   return rows.flatMap((row) => {
@@ -76,6 +77,7 @@ async function loadSonarr(unraidHost: string, start: string, end: string): Promi
       subtitle: `S${season}E${episode}${row.title ? ` · ${row.title}` : ''}`,
       available: Boolean(row.hasFile),
       poster: posterFromImages(row.series?.images),
+      url: row.series?.titleSlug ? `${service.baseUrl}/series/${encodeURIComponent(row.series.titleSlug)}` : service.baseUrl,
     }];
   });
 }
@@ -92,6 +94,7 @@ async function loadRadarr(unraidHost: string, start: string, end: string): Promi
     physicalRelease?: string;
     inCinemas?: string;
     releaseDate?: string;
+    titleSlug?: string;
     images?: ArrImage[];
   }>>(service, `/api/v3/calendar?start=${start}&end=${end}&unmonitored=false`);
 
@@ -113,6 +116,7 @@ async function loadRadarr(unraidHost: string, start: string, end: string): Promi
       subtitle: [row.year, release].filter(Boolean).join(' · '),
       available: Boolean(row.hasFile),
       poster: posterFromImages(row.images),
+      url: row.titleSlug ? `${service.baseUrl}/movie/${encodeURIComponent(row.titleSlug)}` : service.baseUrl,
     }];
   });
 }
@@ -124,6 +128,7 @@ async function loadChaptarr(unraidHost: string, start: string, end: string): Pro
     id?: number;
     foreignBookId?: string;
     title?: string;
+    titleSlug?: string;
     releaseDate?: string;
     mediaType?: string;
     hasFiles?: boolean;
@@ -150,6 +155,7 @@ async function loadChaptarr(unraidHost: string, start: string, end: string): Pro
       subtitle: `${author} · ${kind}`,
       available: Boolean(row.hasFiles),
       poster: posterFromImages(row.images),
+      url: row.titleSlug ? `${service.baseUrl}/book/${encodeURIComponent(row.titleSlug)}` : service.baseUrl,
     }];
   });
 }

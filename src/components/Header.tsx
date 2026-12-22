@@ -33,6 +33,9 @@ interface HeaderProps {
   onManualRefresh: () => void;
   onOpenSettings: () => void;
   onOpenSetupGuide: () => void;
+  hostCpus?: number;
+  authEnabled?: boolean;
+  onLogout?: () => void;
 }
 
 export function Header({
@@ -50,6 +53,9 @@ export function Header({
   onManualRefresh,
   onOpenSettings,
   onOpenSetupGuide,
+  hostCpus,
+  authEnabled,
+  onLogout,
 }: HeaderProps) {
   const totalCount = containers.length;
   const runningCount = containers.filter((c) => c.state === 'running').length;
@@ -66,7 +72,8 @@ export function Header({
   });
 
   const totalMemGb = (totalMemoryBytes / (1024 * 1024 * 1024)).toFixed(1);
-  const roundedCpu = totalCpuPercent.toFixed(1);
+  const hostCpu = hostCpus && hostCpus > 0 ? totalCpuPercent / hostCpus : totalCpuPercent;
+  const roundedCpu = Math.min(100, hostCpu).toFixed(1);
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(dashboardName);
 
@@ -276,6 +283,14 @@ export function Header({
           >
             <Settings className="w-4 h-4" />
           </button>
+          {authEnabled && onLogout && (
+            <button
+              onClick={onLogout}
+              className="px-3 py-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 text-slate-300 hover:text-cyan-300 border border-slate-700/80 text-xs font-medium"
+            >
+              Log out
+            </button>
+          )}
         </div>
 
       </div>

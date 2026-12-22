@@ -12,6 +12,7 @@ import { EditUrlModal } from './EditUrlModal';
 import { MinimalBoard } from './MinimalBoard';
 import { CalendarWidget } from './CalendarWidget';
 import { RequestWidget } from './RequestWidget';
+import { LoginScreen } from './LoginScreen';
 import { ContainerItem, DashboardSettings, ContainersApiResponse } from '@/types/container';
 import { compareCategories } from '@/lib/docker/presets';
 import { getDemoContainers } from '@/lib/docker/demo-data';
@@ -24,7 +25,6 @@ const DEFAULT_SETTINGS: DashboardSettings = {
   dashboardName: 'Harbor',
   unraidHost: PUBLIC_DEMO ? 'demo.local' : '192.168.0.180',
   refreshInterval: 10,
-  dockerHost: '/var/run/docker.sock',
   customUrls: {},
   customCategories: {},
   hiddenContainers: [],
@@ -33,8 +33,13 @@ const DEFAULT_SETTINGS: DashboardSettings = {
   categoryList: [],
   categorySizes: {},
   categoryFrames: {},
-  useDemoData: false,
 };
+
+function safeCustomUrl(url: string): string {
+  const trimmed = url.trim();
+  if (!trimmed) return '';
+  return /^https?:\/\//i.test(trimmed) ? trimmed : '';
+}
 
 export function Dashboard() {
   const [settings, setSettings] = useState<DashboardSettings>(DEFAULT_SETTINGS);
@@ -42,7 +47,13 @@ export function Dashboard() {
   const [source, setSource] = useState<'socket' | 'tcp' | 'demo'>('demo');
   const [connected, setConnected] = useState<boolean>(false);
   const [dockerVersion, setDockerVersion] = useState<string | undefined>(undefined);
+  const [hostCpus, setHostCpus] = useState<number | undefined>(undefined);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [comingUpCount, setComingUpCount] = useState(0);
+  const [requestCount, setRequestCount] = useState(0);
+  const [authReady, setAuthReady] = useState(PUBLIC_DEMO);
+  const [authLocked, setAuthLocked] = useState(false);
+  const [authEnabled, setAuthEnabled] = useState(false);
 
   // View & Filter states
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -95,8 +106,28 @@ export function Dashboard() {
     });
   };
 
+  useEffect(() => {
+    if (PUBLIC_DEMO) return;
+    let cancelled = false;
+    fetch('/api/auth/status')
+      .then(async (response) => (await response.json()) as { required?: boolean; authenticated?: boolean })
+      .then((body) => {
+        if (cancelled) return;
+        setAuthEnabled(body.required === true);
+        setAuthLocked(body.required === true && body.authenticated !== true);
+        setAuthReady(true);
+      })
+      .catch(() => {
+        if (!cancelled) setAuthReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Load the YAML backup. A customized file wins. Otherwise copy this browser's layout into the file once.
   useEffect(() => {
+    if (!authReady || authLocked) return;
     let cancelled = false;
     const savedViewMode = localStorage.getItem('unraid_dashboard_layout');
     if (savedViewMode === 'minimal' || savedViewMode === 'grid' || savedViewMode === 'table') {
@@ -212,7 +243,7 @@ export function Dashboard() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [authReady, authLocked]);
 
   // Fetch containers logic
   const fetchContainers = useCallback(async () => {
@@ -237,17 +268,28 @@ export function Dashboard() {
           unraidHost: settings.unraidHost,
         };
       } else {
-        const url = `/api/containers?unraidHost=${encodeURIComponent(settings.unraidHost)}${
-          settings.useDemoData ? '&demo=true' : ''
-        }`;
+        const url = `/api/containers?unraidHost=${encodeURIComponent(settings.unraidHost)}`;
         const res = await fetch(url);
+        if (res.status === 401) {
+          setAuthLocked(true);
+          return;
+        }
         data = await res.json();
+      }
+
+      setHostCpus(PUBLIC_DEMO ? 8 : data.hostCpus);
+      if (!data.success) {
+        setContainers([]);
+        setSource(data.source || 'socket');
+        setConnected(false);
+        setErrorMessage(data.errorMessage || 'Docker is unavailable');
+        return;
       }
 
       if (data.success) {
         // Apply custom URLs from settings
         const processed = data.containers.map((c) => {
-          const customUrl = settings.customUrls[c.id] || settings.customUrls[c.name];
+          const customUrl = safeCustomUrl(settings.customUrls[c.name] || settings.customUrls[c.id] || '');
           const customCategory = settings.customCategories[c.name];
           let category = customCategory || c.category;
           if (settings.categoryList.length > 0 && !settings.categoryList.includes(category)) {
@@ -276,13 +318,13 @@ export function Dashboard() {
       setIsRefreshing(false);
       setRefreshSecondsLeft(settings.refreshInterval);
     }
-  }, [settings.unraidHost, settings.useDemoData, settings.customUrls, settings.customCategories, settings.categoryList, settings.refreshInterval]);
+  }, [settings.unraidHost, settings.customUrls, settings.customCategories, settings.categoryList, settings.refreshInterval]);
 
   // Initial fetch and on settings change, after the YAML backup has loaded
   useEffect(() => {
-    if (!configReady) return;
+    if (!configReady || authLocked) return;
     fetchContainers();
-  }, [fetchContainers, configReady]);
+  }, [fetchContainers, configReady, authLocked]);
 
   // Auto-refresh countdown loop
   useEffect(() => {
@@ -304,6 +346,14 @@ export function Dashboard() {
   // Save settings handler
   const handleSaveSettings = (newSettings: DashboardSettings) => {
     applySettings(newSettings, true);
+    if (PUBLIC_DEMO) return;
+    void fetch('/api/auth/status')
+      .then(async (response) => (await response.json()) as { required?: boolean; authenticated?: boolean })
+      .then((body) => {
+        setAuthEnabled(body.required === true);
+        if (body.required && body.authenticated !== true) setAuthLocked(true);
+      })
+      .catch(() => undefined);
   };
 
   // View mode handler
@@ -328,13 +378,13 @@ export function Dashboard() {
     });
   };
 
-  const handlePlace = (draggedName: string, category: string, positions: Record<string, { x: number; y: number }>) => {
-    if (!category || !positions[draggedName]) return;
+  const handlePlace = (draggedName: string, category: string, positions: Record<string, { x: number; y: number }>, savePositions = true) => {
+    if (!category) return;
     setContainers((current) =>
       current.map((container) => (container.name === draggedName ? { ...container, category } : container))
     );
     persistLayout({
-      positions: { ...settings.positions, ...positions },
+      positions: savePositions ? { ...settings.positions, ...positions } : settings.positions,
       customCategories: { ...settings.customCategories, [draggedName]: category },
     });
   };
@@ -429,14 +479,14 @@ export function Dashboard() {
     });
   };
 
-  const handleCategoryFrames = (frames: Record<string, { x: number; y: number; width: number; height: number }>) => {
+  const handleCategoryFrames = (frames: Record<string, { x: number; y: number; width: number; height: number }>, persist = true) => {
     const panelNames = new Set(['Coming up', 'Requests']);
     const ordered = Object.entries(frames)
       .sort(([, a], [, b]) => a.y - b.y || a.x - b.x)
       .map(([name]) => name)
       .filter((name) => !panelNames.has(name));
     const leftovers = currentCategoryList().filter((name) => !ordered.includes(name));
-    persistLayout({
+    const patch = {
       categoryList: [...ordered, ...leftovers],
       categoryFrames: { ...settings.categoryFrames, ...frames },
       categorySizes: {
@@ -447,7 +497,12 @@ export function Dashboard() {
             .map(([name, frame]) => [name, { width: frame.width, height: frame.height }])
         ),
       },
-    });
+    };
+    if (!persist) {
+      setSettings((current) => ({ ...current, ...patch }));
+      return;
+    }
+    persistLayout(patch);
   };
 
   const handleRestoreShortcut = (name: string) => {
@@ -463,10 +518,12 @@ export function Dashboard() {
   };
 
   // Save custom container URL
-  const handleSaveCustomUrl = (containerId: string, customUrl: string) => {
-    const updatedCustomUrls = { ...settings.customUrls, [containerId]: customUrl };
-    const updatedSettings = { ...settings, customUrls: updatedCustomUrls };
-    handleSaveSettings(updatedSettings);
+  const handleSaveCustomUrl = (containerName: string, customUrl: string) => {
+    const nextUrl = safeCustomUrl(customUrl);
+    const updatedCustomUrls = { ...settings.customUrls };
+    if (nextUrl) updatedCustomUrls[containerName] = nextUrl;
+    else delete updatedCustomUrls[containerName];
+    handleSaveSettings({ ...settings, customUrls: updatedCustomUrls });
   };
 
   // Container Action (Start, Stop, Restart)
@@ -484,6 +541,10 @@ export function Dashboard() {
       });
       await fetchContainers();
       return;
+    }
+    if (action !== 'start') {
+      const label = action === 'stop' ? 'Stop' : 'Restart';
+      if (!window.confirm(`${label} this container?`)) return;
     }
     try {
       const res = await fetch(`/api/containers/${containerId}/action`, {
@@ -601,16 +662,31 @@ export function Dashboard() {
     const seerrUrl = containers.find((container) => /(^|[^a-z])seerr([^a-z]|$)/i.test(container.name) || container.image.toLowerCase().includes('seerr-team/seerr'))?.webUrl;
     const spokarrUrl = containers.find((container) => /spokarr/i.test(`${container.name} ${container.image}`))?.webUrl;
     return [
-      { name: 'Coming up', content: <CalendarWidget unraidHost={settings.unraidHost} fill /> },
-      { name: 'Requests', content: <RequestWidget unraidHost={settings.unraidHost} seerrUrl={seerrUrl} spokarrUrl={spokarrUrl} fill /> },
+      { name: 'Coming up', count: comingUpCount, content: <CalendarWidget unraidHost={settings.unraidHost} fill onCount={setComingUpCount} /> },
+      { name: 'Requests', count: requestCount, content: <RequestWidget unraidHost={settings.unraidHost} seerrUrl={seerrUrl} spokarrUrl={spokarrUrl} fill onCount={setRequestCount} /> },
     ];
-  }, [containers, settings.unraidHost]);
+  }, [containers, settings.unraidHost, comingUpCount, requestCount]);
+
+  if (!authReady) {
+    return <div className="min-h-screen" />;
+  }
+
+  if (authLocked) {
+    return (
+      <LoginScreen
+        onLoggedIn={() => {
+          setAuthLocked(false);
+          setConfigReady(false);
+        }}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col justify-between">
       {/* Header */}
       <Header
-        containers={containers}
+        containers={visibleContainers}
         dashboardName={settings.dashboardName}
         onRename={(dashboardName) => persistLayout({ dashboardName })}
         unraidHost={settings.unraidHost}
@@ -624,6 +700,14 @@ export function Dashboard() {
         onManualRefresh={fetchContainers}
         onOpenSettings={() => setIsSettingsOpen(true)}
         onOpenSetupGuide={() => setIsSetupGuideOpen(true)}
+        hostCpus={hostCpus}
+        authEnabled={authEnabled}
+        onLogout={() => {
+          void fetch('/api/auth/logout', { method: 'POST' }).then(() => {
+            setAuthLocked(true);
+            setContainers([]);
+          });
+        }}
       />
 
       {/* Main Content Area */}
@@ -681,6 +765,9 @@ export function Dashboard() {
               onRenameCategory={() => undefined}
               onDeleteCategory={() => undefined}
               onCategoryFrames={handleCategoryFrames}
+              onAction={handleAction}
+              onOpenLogs={setLogsContainer}
+              onEditUrl={setEditUrlContainer}
             />
           </div>
         )}
@@ -753,6 +840,9 @@ export function Dashboard() {
             onRenameCategory={handleRenameCategory}
             onDeleteCategory={handleDeleteCategory}
             onCategoryFrames={handleCategoryFrames}
+            onAction={handleAction}
+            onOpenLogs={setLogsContainer}
+            onEditUrl={setEditUrlContainer}
           />
         ) : viewMode === 'grid' ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">

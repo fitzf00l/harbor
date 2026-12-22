@@ -1,27 +1,19 @@
-version: '3.8'
-
 services:
-  unraid-container-dashboard:
+  harbor:
     build: .
     container_name: unraid-container-dashboard
     restart: unless-stopped
     ports:
       - "8473:3000"
     volumes:
-      # Mount Unraid's Docker socket read-only to monitor containers
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-      # Icons Unraid already downloaded for the Docker tab
+      - /var/run/docker.sock:/var/run/docker.sock
       - /var/lib/docker/unraid/images:/unraid-icons:ro
-      # Editable layout backup
       - /mnt/user/appdata/harbor:/config
-      # Read-only API keys for the calendar and Seerr widgets
       - /mnt/cache/appdata/DockerImageConfig/sonarr/config:/integrations/sonarr:ro
       - /mnt/cache/appdata/DockerImageConfig/radarr/config:/integrations/radarr:ro
       - /mnt/cache/appdata/DockerImageConfig/chaptarr/config:/integrations/chaptarr:ro
       - /mnt/cache/appdata/DockerImageConfig/seerr/config:/integrations/seerr:ro
-      - /mnt/user/appdata/spokarr:/integrations/spokarr:ro
     environment:
-      # Set your Unraid Server IP or Hostname for WebUI links
       - UNRAID_HOST=192.168.0.180
       - TZ=America/Los_Angeles
       - NODE_ENV=production

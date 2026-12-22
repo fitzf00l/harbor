@@ -32,6 +32,7 @@ export interface ContainerItem {
   iconUrl: string;
   accentColor: string;
   description: string;
+  dockerName?: string;
   isCustomUrl?: boolean;
   stats?: ContainerStats;
 }
@@ -40,7 +41,6 @@ export interface DashboardSettings {
   dashboardName: string;
   unraidHost: string;
   refreshInterval: number; // in seconds
-  dockerHost: string;
   customUrls: Record<string, string>;
   customCategories: Record<string, string>;
   hiddenContainers: string[];
@@ -49,7 +49,6 @@ export interface DashboardSettings {
   categoryList: string[];
   categorySizes: Record<string, { width?: number; height?: number }>;
   categoryFrames: Record<string, { x: number; y: number; width: number; height: number }>;
-  useDemoData: boolean;
 }
 
 export interface ContainersApiResponse {
@@ -59,5 +58,6 @@ export interface ContainersApiResponse {
   connected: boolean;
   dockerVersion?: string;
   unraidHost: string;
+  hostCpus?: number;
   errorMessage?: string;
 }

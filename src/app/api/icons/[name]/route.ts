@@ -1,6 +1,7 @@
 import fs from 'fs';
 import { NextRequest, NextResponse } from 'next/server';
 import { localIconFile } from '@/lib/docker/icons';
+import { denyIfLocked } from '@/lib/auth/harbor-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,9 +16,11 @@ function contentType(buf: Buffer): string {
 }
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ name: string }> }
 ) {
+  const denied = denyIfLocked(request);
+  if (denied) return denied;
   const { name } = await params;
   const decoded = decodeURIComponent(name);
   const file = localIconFile(decoded);

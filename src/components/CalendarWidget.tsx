@@ -16,6 +16,7 @@ interface CalendarEvent {
   subtitle: string;
   available: boolean;
   poster?: string;
+  url?: string;
 }
 
 interface CalendarResponse {
@@ -53,7 +54,15 @@ function monthLabel(year: number, month: number): string {
   return new Date(year, month, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 }
 
-export function CalendarWidget({ unraidHost, fill = false }: { unraidHost: string; fill?: boolean }) {
+export function CalendarWidget({
+  unraidHost,
+  fill = false,
+  onCount,
+}: {
+  unraidHost: string;
+  fill?: boolean;
+  onCount?: (count: number) => void;
+}) {
   const [days, setDays] = useState(14);
   const [view, setView] = useState<ComingUpView>('list');
   const [cursor, setCursor] = useState(() => {
@@ -80,7 +89,11 @@ export function CalendarWidget({ unraidHost, fill = false }: { unraidHost: strin
       : `days=${days}`;
     const load = isPublicDemo()
       ? Promise.resolve(getDemoCalendar(days, view === 'calendar' ? monthStart : undefined, view === 'calendar' ? monthEnd : undefined))
-      : fetch(`/api/calendar?unraidHost=${encodeURIComponent(unraidHost)}&${query}`).then(async (response) => (await response.json()) as CalendarResponse);
+      : fetch(`/api/calendar?unraidHost=${encodeURIComponent(unraidHost)}&${query}`).then(async (response) => {
+          const body = (await response.json()) as CalendarResponse & { error?: string };
+          if (!response.ok) throw new Error(body.error || 'Calendar could not be loaded');
+          return body;
+        });
     load
       .then((body) => {
         if (!cancelled) {
@@ -103,6 +116,10 @@ export function CalendarWidget({ unraidHost, fill = false }: { unraidHost: strin
     () => (data?.events || []).filter((event) => enabled[event.source]),
     [data, enabled]
   );
+
+  useEffect(() => {
+    onCount?.(events.length);
+  }, [events.length, onCount]);
 
   const groups = useMemo(() => {
     const buckets = new Map<string, CalendarEvent[]>();
@@ -245,22 +262,34 @@ export function CalendarWidget({ unraidHost, fill = false }: { unraidHost: strin
             <div key={date}>
               <div className="text-[11px] uppercase tracking-wide text-slate-500 mb-2">{formatDay(date)}</div>
               <div className="space-y-2">
-                {dayEvents.map((event) => (
-                  <div key={event.id} className="flex items-center gap-3 rounded-xl bg-slate-950/40 border border-slate-800/80 px-2 py-2">
-                    {event.poster ? (
-                      <img src={event.poster} alt="" className="w-8 h-12 rounded object-cover bg-slate-800" />
-                    ) : (
-                      <div className="w-8 h-12 rounded bg-slate-800" />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="text-sm text-slate-100 truncate">{event.title}</div>
-                      <div className="text-[11px] text-slate-400 truncate">{event.subtitle}</div>
+                {dayEvents.map((event) => {
+                  const body = (
+                    <>
+                      {event.poster ? (
+                        <img src={event.poster} alt="" className="w-8 h-12 rounded object-cover bg-slate-800" />
+                      ) : (
+                        <div className="w-8 h-12 rounded bg-slate-800" />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm text-slate-100 truncate">{event.title}</div>
+                        <div className="text-[11px] text-slate-400 truncate">{event.subtitle}</div>
+                      </div>
+                      <span className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${SOURCE_CLASS[event.source]}`}>
+                        {event.available ? 'Have' : SOURCE_LABEL[event.source]}
+                      </span>
+                    </>
+                  );
+                  const className = 'flex items-center gap-3 rounded-xl bg-slate-950/40 border border-slate-800/80 px-2 py-2 hover:border-cyan-500/40';
+                  return event.url ? (
+                    <a key={event.id} href={event.url} target="_blank" rel="noopener noreferrer" className={className}>
+                      {body}
+                    </a>
+                  ) : (
+                    <div key={event.id} className={className}>
+                      {body}
                     </div>
-                    <span className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${SOURCE_CLASS[event.source]}`}>
-                      {event.available ? 'Have' : SOURCE_LABEL[event.source]}
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           ))}
@@ -288,13 +317,26 @@ export function CalendarWidget({ unraidHost, fill = false }: { unraidHost: strin
                   <div className={`text-[10px] font-semibold ${cell.stamp === today ? 'text-cyan-200' : 'text-slate-400'}`}>{cell.day}</div>
                   <div className="mt-1 space-y-0.5">
                     {dayEvents.slice(0, 3).map((event) => (
-                      <div
-                        key={event.id}
-                        title={`${event.title} · ${event.subtitle}`}
-                        className={`truncate rounded px-1 text-[10px] ${SOURCE_CLASS[event.source]}`}
-                      >
-                        {event.title}
-                      </div>
+                      event.url ? (
+                        <a
+                          key={event.id}
+                          href={event.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={`${event.title} · ${event.subtitle}`}
+                          className={`block truncate rounded px-1 text-[10px] ${SOURCE_CLASS[event.source]}`}
+                        >
+                          {event.title}
+                        </a>
+                      ) : (
+                        <div
+                          key={event.id}
+                          title={`${event.title} · ${event.subtitle}`}
+                          className={`truncate rounded px-1 text-[10px] ${SOURCE_CLASS[event.source]}`}
+                        >
+                          {event.title}
+                        </div>
+                      )
                     ))}
                     {dayEvents.length > 3 && (
                       <div className="px-1 text-[10px] text-slate-500">+{dayEvents.length - 3}</div>

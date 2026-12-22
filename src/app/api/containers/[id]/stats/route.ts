@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { dockerClient } from '@/lib/docker/docker-client';
+import { denyIfLocked } from '@/lib/auth/harbor-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -7,6 +8,8 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denied = denyIfLocked(request);
+  if (denied) return denied;
   const { id } = await params;
 
   if (id.startsWith('demo-')) {

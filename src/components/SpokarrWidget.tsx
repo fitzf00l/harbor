@@ -87,11 +87,13 @@ export function SpokarrWidget({
   spokarrUrl,
   embedded = false,
   fill = false,
+  onRequestCount,
 }: {
   unraidHost: string;
   spokarrUrl?: string;
   embedded?: boolean;
   fill?: boolean;
+  onRequestCount?: (count: number) => void;
 }) {
   const [query, setQuery] = useState('');
   const [rows, setRows] = useState<DiscoverRow[]>([]);
@@ -100,6 +102,10 @@ export function SpokarrWidget({
   const [error, setError] = useState<string | null>(null);
   const [busyAsin, setBusyAsin] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
+
+  useEffect(() => {
+    onRequestCount?.(requests.length);
+  }, [requests.length, onRequestCount]);
 
   const loadRequests = () => {
     if (isPublicDemo()) {

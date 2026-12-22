@@ -32,26 +32,35 @@ docker run -d \\
   --label net.unraid.docker.webui='http://[IP]:[PORT:3000]/' \\
   --label net.unraid.docker.icon='https://raw.githubusercontent.com/fitzf00l/harbor/main/public/harbor.png' \\
   -p 8473:3000 \\
-  -v /var/run/docker.sock:/var/run/docker.sock:ro \\
+  -v /var/run/docker.sock:/var/run/docker.sock \\
   -v /var/lib/docker/unraid/images:/unraid-icons:ro \\
   -v /mnt/user/appdata/harbor:/config \\
+  -v /mnt/cache/appdata/DockerImageConfig/sonarr/config:/integrations/sonarr:ro \\
+  -v /mnt/cache/appdata/DockerImageConfig/radarr/config:/integrations/radarr:ro \\
+  -v /mnt/cache/appdata/DockerImageConfig/chaptarr/config:/integrations/chaptarr:ro \\
+  -v /mnt/cache/appdata/DockerImageConfig/seerr/config:/integrations/seerr:ro \\
   -e UNRAID_HOST=${unraidHost || '192.168.0.180'} \\
+  -e TZ=America/Los_Angeles \\
   --restart unless-stopped \\
   unraid-container-dashboard`;
 
   const dockerComposeSnippet = `services:
-  unraid-dashboard:
+  harbor:
     image: unraid-container-dashboard
-    container_name: unraid-dashboard
+    container_name: unraid-container-dashboard
     ports:
       - "8473:3000"
     volumes:
-      # Mount the Unraid docker socket (read-only for security)
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/run/docker.sock:/var/run/docker.sock
       - /var/lib/docker/unraid/images:/unraid-icons:ro
       - /mnt/user/appdata/harbor:/config
+      - /mnt/cache/appdata/DockerImageConfig/sonarr/config:/integrations/sonarr:ro
+      - /mnt/cache/appdata/DockerImageConfig/radarr/config:/integrations/radarr:ro
+      - /mnt/cache/appdata/DockerImageConfig/chaptarr/config:/integrations/chaptarr:ro
+      - /mnt/cache/appdata/DockerImageConfig/seerr/config:/integrations/seerr:ro
     environment:
       - UNRAID_HOST=${unraidHost || '192.168.0.180'}
+      - TZ=America/Los_Angeles
       - NODE_ENV=production
     labels:
       - net.unraid.docker.webui=http://[IP]:[PORT:3000]/
@@ -89,7 +98,7 @@ docker run -d \\
                 How it connects to your Unraid containers
               </p>
               <p className="text-xs text-cyan-300/80 leading-relaxed">
-                By mounting <code className="bg-cyan-950 px-1 py-0.5 rounded text-cyan-200">/var/run/docker.sock:ro</code>, the dashboard reads live container status, ports, CPU, and RAM metrics without needing any extra agent or root privileges.
+                Mount <code className="bg-cyan-950 px-1 py-0.5 rounded text-cyan-200">/var/run/docker.sock</code> so Harbor can read live container status and start, stop, or restart containers. Login is optional and stays off unless you enable it in Settings.
               </p>
             </div>
           </div>
@@ -140,7 +149,7 @@ docker run -d \\
               Running outside Unraid (e.g., from your PC or Mac)?
             </h4>
             <p className="text-xs text-slate-400 leading-relaxed">
-              If running this dashboard on a separate computer, you can point it to your Unraid Docker socket over TCP by setting <code className="text-cyan-400 font-mono">DOCKER_HOST=tcp://192.168.0.180:2375</code> or using <strong className="text-slate-300">docker-socket-proxy</strong> on Unraid.
+              Run Harbor on the Unraid server and mount the local Docker socket. A remote TCP Docker port is not required.
             </p>
           </div>
         </div>

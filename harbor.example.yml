@@ -6,6 +6,10 @@
 # customized: false -> Harbor keeps the layout in this browser and copies it here
 #
 # Move an icon by putting its name under another category.
+# positions stores each icon's x/y on its category canvas.
+# categoryList is the board order, including empty categories.
+# categorySizes stores optional width/height for each category box.
+# categoryFrames stores each category window's x/y/width/height after it is moved or resized.
 # Names in hidden stay installed; they are only taken off the board.
 
 name: Harbor
@@ -26,3 +30,10 @@ order:
   Downloads:
     - qBittorrent
     - SABnzbd
+positions: {}
+categoryList:
+  - Media
+  - Arr Suite
+  - Downloads
+categorySizes: {}
+categoryFrames: {}

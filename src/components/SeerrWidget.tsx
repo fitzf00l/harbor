@@ -87,11 +87,13 @@ export function SeerrWidget({
   seerrUrl,
   embedded = false,
   fill = false,
+  onRequestCount,
 }: {
   unraidHost: string;
   seerrUrl?: string;
   embedded?: boolean;
   fill?: boolean;
+  onRequestCount?: (count: number) => void;
 }) {
   const [query, setQuery] = useState('');
   const [rows, setRows] = useState<DiscoverRow[]>([]);
@@ -100,6 +102,10 @@ export function SeerrWidget({
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [searching, setSearching] = useState(false);
+
+  useEffect(() => {
+    onRequestCount?.(requests.length);
+  }, [requests.length, onRequestCount]);
 
   const loadRequests = () => {
     if (isPublicDemo()) {

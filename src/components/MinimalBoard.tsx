@@ -26,6 +26,7 @@ type ResizeEdge = 'e' | 's' | 'se';
 interface BoardPanel {
   name: string;
   content: React.ReactNode;
+  count?: number;
 }
 
 interface MinimalBoardProps {
@@ -37,13 +38,16 @@ interface MinimalBoardProps {
   panels?: BoardPanel[];
   categorySizes: Record<string, Size>;
   categoryFrames: Record<string, Frame>;
-  onPlace: (draggedName: string, category: string, positions: Record<string, Point>) => void;
+  onPlace: (draggedName: string, category: string, positions: Record<string, Point>, savePositions?: boolean) => void;
   onRemove: (name: string) => void;
   onRestore: (name: string) => void;
   onAddCategory: (name: string) => void;
   onRenameCategory: (from: string, to: string) => void;
   onDeleteCategory: (name: string) => void;
-  onCategoryFrames: (frames: Record<string, Frame>) => void;
+  onCategoryFrames: (frames: Record<string, Frame>, persist?: boolean) => void;
+  onAction?: (containerId: string, action: 'start' | 'stop' | 'restart') => void;
+  onOpenLogs?: (container: ContainerItem) => void;
+  onEditUrl?: (container: ContainerItem) => void;
 }
 
 const PANEL_HEIGHT: Record<string, number> = {
@@ -304,7 +308,11 @@ export function MinimalBoard({
   onRenameCategory,
   onDeleteCategory,
   onCategoryFrames,
+  onAction,
+  onOpenLogs,
+  onEditUrl,
 }: MinimalBoardProps) {
+  const [menuName, setMenuName] = useState<string | null>(null);
   const [dragName, setDragName] = useState<string | null>(null);
   const [ghost, setGhost] = useState<{ x: number; y: number; offsetX: number; offsetY: number; width: number } | null>(null);
   const [overCategory, setOverCategory] = useState<string | null>(null);
@@ -364,8 +372,8 @@ export function MinimalBoard({
     }
     const names = categories.length > 0 ? categories : [...buckets.keys()];
     return [
-      ...panels.map((panel) => ({ name: panel.name, items: [] as ContainerItem[], panel: true })),
-      ...names.map((name) => ({ name, items: buckets.get(name) ?? [], panel: false })),
+      ...panels.map((panel) => ({ name: panel.name, items: [] as ContainerItem[], panel: true, count: panel.count ?? 0 })),
+      ...names.map((name) => ({ name, items: buckets.get(name) ?? [], panel: false, count: 0 })),
     ];
   }, [containers, categories, panels]);
 
@@ -506,7 +514,7 @@ export function MinimalBoard({
         onPlace(drag.name, category, {
           ...layoutRef.current,
           [drag.name]: { x, y },
-        });
+        }, !narrow);
       }
     }
     dragRef.current = null;
@@ -550,7 +558,7 @@ export function MinimalBoard({
     if (names.length === 0 || Object.keys(categoryFrames).length === 0) return;
     const withPanels = insertMissingPanels(categoryFrames, panelNames);
     const packed = alignFrames(withPanels, names);
-    if (!framesMatch(packed, categoryFrames)) onCategoryFrames(packed);
+    if (!framesMatch(packed, categoryFrames)) onCategoryFrames(packed, false);
   }, [categoryFrames, groups, onCategoryFrames, panelNames]);
 
   const startMove = (name: string, event: React.PointerEvent<HTMLElement>) => {
@@ -722,7 +730,7 @@ export function MinimalBoard({
                 ) : (
                   <h2 className="min-w-0 flex-1 text-xs font-semibold uppercase tracking-wider text-slate-300">{group.name}</h2>
                 )}
-                <span className="rounded-full bg-slate-800 px-1.5 py-0.5 text-[10px] font-mono text-slate-400">{group.items.length}</span>
+                <span className="rounded-full bg-slate-800 px-1.5 py-0.5 text-[10px] font-mono text-slate-400">{group.panel ? group.count : group.items.length}</span>
                 {editing && !group.panel && (
                   <>
                     <button
@@ -864,19 +872,91 @@ export function MinimalBoard({
                         >
                           {body}
                         </div>
-                      ) : container.webUrl ? (
-                        <a
-                          href={container.webUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="block"
-                          title={container.name}
-                        >
-                          {body}
-                        </a>
                       ) : (
-                        <div className="block" title={container.name}>
-                          {body}
+                        <div className="relative">
+                          {container.webUrl ? (
+                            <a
+                              href={container.webUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="block"
+                              title={container.name}
+                            >
+                              {body}
+                            </a>
+                          ) : (
+                            <button
+                              type="button"
+                              className="block w-full"
+                              title={`${container.name} actions`}
+                              onClick={() => setMenuName(container.name)}
+                            >
+                              {body}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            aria-label={`Actions for ${container.name}`}
+                            onClick={(event) => {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              setMenuName((current) => (current === container.name ? null : container.name));
+                            }}
+                            className="absolute top-0 right-0 z-10 flex h-5 w-5 items-center justify-center rounded-full border border-slate-600 bg-slate-950 text-[10px] text-slate-300 opacity-80 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
+                          >
+                            ⋯
+                          </button>
+                          {menuName === container.name && (
+                            <div className="absolute left-1/2 top-full z-20 mt-1 w-32 -translate-x-1/2 rounded-xl border border-slate-700 bg-slate-950 py-1 text-left text-[11px] text-slate-200 shadow-xl">
+                              {container.webUrl && (
+                                <a href={container.webUrl} target="_blank" rel="noopener noreferrer" className="block px-3 py-1.5 hover:bg-slate-800">
+                                  Open
+                                </a>
+                              )}
+                              <button
+                                type="button"
+                                className="block w-full px-3 py-1.5 text-left hover:bg-slate-800"
+                                onClick={() => {
+                                  onAction?.(container.id, container.state === 'running' ? 'stop' : 'start');
+                                  setMenuName(null);
+                                }}
+                              >
+                                {container.state === 'running' ? 'Stop' : 'Start'}
+                              </button>
+                              {container.state === 'running' && (
+                                <button
+                                  type="button"
+                                  className="block w-full px-3 py-1.5 text-left hover:bg-slate-800"
+                                  onClick={() => {
+                                    onAction?.(container.id, 'restart');
+                                    setMenuName(null);
+                                  }}
+                                >
+                                  Restart
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="block w-full px-3 py-1.5 text-left hover:bg-slate-800"
+                                onClick={() => {
+                                  onOpenLogs?.(container);
+                                  setMenuName(null);
+                                }}
+                              >
+                                Logs
+                              </button>
+                              <button
+                                type="button"
+                                className="block w-full px-3 py-1.5 text-left hover:bg-slate-800"
+                                onClick={() => {
+                                  onEditUrl?.(container);
+                                  setMenuName(null);
+                                }}
+                              >
+                                Custom link
+                              </button>
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>

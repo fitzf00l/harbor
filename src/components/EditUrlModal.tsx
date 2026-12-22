@@ -1,13 +1,13 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, Globe, Save } from 'lucide-react';
 import { ContainerItem } from '@/types/container';
 
 interface EditUrlModalProps {
   container: ContainerItem | null;
   onClose: () => void;
-  onSaveUrl: (containerId: string, customUrl: string) => void;
+  onSaveUrl: (containerName: string, customUrl: string) => void;
 }
 
 export function EditUrlModal({
@@ -17,16 +17,20 @@ export function EditUrlModal({
 }: EditUrlModalProps) {
   const [url, setUrl] = useState(container?.webUrl || '');
 
+  useEffect(() => {
+    setUrl(container?.webUrl || '');
+  }, [container]);
+
   if (!container) return null;
 
   const handleSave = () => {
-    onSaveUrl(container.id, url.trim());
+    onSaveUrl(container.name, url.trim());
     onClose();
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div 
+      <div
         className="relative w-full max-w-md rounded-2xl glass-panel bg-slate-900/95 border border-slate-700/80 shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
@@ -57,7 +61,7 @@ export function EditUrlModal({
             className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-slate-100 font-mono text-xs focus:border-cyan-500/60 focus:outline-none"
           />
           <p className="text-[11px] text-slate-500">
-            Specify a custom reverse-proxy URL, subdomain, or custom port for this container.
+            Specify a custom reverse-proxy URL, subdomain, or custom port for this container. Leave it blank to use the detected link.
           </p>
         </div>
 

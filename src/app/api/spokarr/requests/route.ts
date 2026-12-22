@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createSpokarrRequest, listSpokarrRequests } from '@/lib/integrations/spokarr';
+import { denyIfLocked } from '@/lib/auth/harbor-auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
+  const denied = denyIfLocked(request);
+  if (denied) return denied;
   const unraidHost = request.nextUrl.searchParams.get('unraidHost') || process.env.UNRAID_HOST || '192.168.0.180';
   try {
     const requests = await listSpokarrRequests(unraidHost);
@@ -15,6 +18,8 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const denied = denyIfLocked(request);
+  if (denied) return denied;
   const body = (await request.json()) as { asin?: string; unraidHost?: string };
   const unraidHost = body.unraidHost || process.env.UNRAID_HOST || '192.168.0.180';
   if (!body.asin || !/^[A-Z0-9]{10}$/.test(body.asin)) {
