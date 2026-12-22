@@ -16,7 +16,8 @@ const MAX_H = 2400;
 const ROW_GAP = 20;
 const COL_GAP = 20;
 const ROW_SLOP = 36;
-const MOBILE_WIDTH = 768;
+const FRAME_PAD = 24;
+const PHONE_WIDTH = 768;
 
 type Point = { x: number; y: number };
 type Size = { width?: number; height?: number };
@@ -185,34 +186,94 @@ function alignFrames(frames: Record<string, Frame>, names: string[]): Record<str
   return packRows(clusterRows(items), frames);
 }
 
-function fitMobileFrames(
+function positionsFit(items: ContainerItem[], saved: Record<string, Point>, width: number): boolean {
+  const usable = Math.max(TILE_W, width);
+  for (const item of items) {
+    const point = saved[item.name];
+    if (!point) continue;
+    if (point.x < 0 || point.x + TILE_W > usable + 1) return false;
+  }
+  return true;
+}
+
+function canvasInnerWidth(frameWidth: number, measured?: number): number {
+  if (measured && measured > 0) return measured;
+  return Math.max(TILE_W, frameWidth - FRAME_PAD);
+}
+
+function categoryContentHeight(items: ContainerItem[], laid: Record<string, Point>): number {
+  const bottom = Math.max(0, ...Object.values(laid).map((point) => point.y + TILE_H));
+  return Math.max(MIN_H, 56 + bottom + (items.length > 0 ? 20 : 72));
+}
+
+function layoutFitsWidth(frames: Record<string, Frame>, names: string[], width: number): boolean {
+  return names.every((name) => {
+    const frame = frames[name];
+    if (!frame) return true;
+    return frame.x >= 0 && frame.x + frame.width <= width + 1;
+  });
+}
+
+function fitFramesToWidth(
   frames: Record<string, Frame>,
   groups: Array<{ name: string; items: ContainerItem[]; panel: boolean }>,
   width: number,
-  canvasWidths: Record<string, number>
+  positions: Record<string, Point>
 ): Record<string, Frame> {
-  const usable = Math.max(MIN_W, Math.round(width));
-  const ordered = groups
-    .filter((group) => frames[group.name])
-    .sort((a, b) => {
-      const left = frames[a.name];
-      const right = frames[b.name];
-      return left.y - right.y || left.x - right.x || a.name.localeCompare(b.name);
-    });
+  const usable = Math.max(TILE_W, Math.round(width));
+  const names = groups.map((group) => group.name).filter((name) => frames[name]);
+  if (names.length === 0) return frames;
+
+  const byName = new Map(groups.map((group) => [group.name, group]));
+  const ordered = clusterRows(
+    names.map((name) => ({ name, ...frames[name] }))
+  ).flat();
   const next: Record<string, Frame> = { ...frames };
-  let y = 0;
-  for (const group of ordered) {
-    const frame = frames[group.name];
-    let height = Math.max(frame.height, group.panel ? 320 : MIN_H);
-    if (!group.panel) {
-      const inner = canvasWidths[group.name] || Math.max(TILE_W, usable - 16);
-      const laid = resolveGroup(group.items, {}, inner);
-      const bottom = Math.max(0, ...Object.values(laid).map((point) => point.y + TILE_H));
-      height = Math.max(MIN_H, 56 + bottom + (group.items.length > 0 ? 20 : 72));
+
+  if (usable < PHONE_WIDTH) {
+    let y = 0;
+    for (const item of ordered) {
+      const group = byName.get(item.name);
+      let height = Math.max(item.height, group?.panel ? 320 : MIN_H);
+      if (group && !group.panel) {
+        const inner = canvasInnerWidth(usable);
+        const saved = positionsFit(group.items, positions, inner) ? positions : {};
+        const laid = resolveGroup(group.items, saved, inner);
+        height = Math.max(height, categoryContentHeight(group.items, laid));
+      }
+      next[item.name] = { x: 0, y, width: usable, height };
+      y += height + ROW_GAP;
     }
-    next[group.name] = { x: 0, y, width: usable, height };
-    y += height + ROW_GAP;
+    return next;
   }
+
+  if (layoutFitsWidth(frames, names, usable)) return frames;
+  let x = 0;
+  let y = 0;
+  let rowHeight = 0;
+
+  for (const item of ordered) {
+    const group = byName.get(item.name);
+    const frameWidth = Math.min(item.width, usable);
+    if (x > 0 && x + frameWidth > usable) {
+      y += rowHeight + ROW_GAP;
+      x = 0;
+      rowHeight = 0;
+    }
+
+    let height = item.height;
+    if (group && !group.panel && frameWidth < item.width - 1) {
+      const inner = canvasInnerWidth(frameWidth);
+      const saved = positionsFit(group.items, positions, inner) ? positions : {};
+      const laid = resolveGroup(group.items, saved, inner);
+      height = Math.max(item.height, categoryContentHeight(group.items, laid));
+    }
+
+    next[item.name] = { x, y, width: frameWidth, height };
+    x += frameWidth + COL_GAP;
+    rowHeight = Math.max(rowHeight, height);
+  }
+
   return next;
 }
 
@@ -377,27 +438,30 @@ export function MinimalBoard({
     ];
   }, [containers, categories, panels]);
 
-  const narrow = boardWidth > 0 && boardWidth < MOBILE_WIDTH;
+  const sourceFrames = draftFrames ?? categoryFrames;
   const fittedFrames = useMemo(
-    () => (narrow ? fitMobileFrames(categoryFrames, groups, boardWidth, widths) : null),
-    [narrow, categoryFrames, groups, boardWidth, widths]
+    () => (boardWidth > 0 ? fitFramesToWidth(sourceFrames, groups, boardWidth, positions) : sourceFrames),
+    [boardWidth, sourceFrames, groups, positions]
   );
-  const liveFrames = fittedFrames ?? draftFrames ?? categoryFrames;
+  const liveFrames = fittedFrames;
   const framed = Object.keys(liveFrames).length > 0;
+  const reflowed = boardWidth > 0 && Object.keys(sourceFrames).length > 0 && !framesMatch(fittedFrames, sourceFrames);
 
   const resolved = useMemo(() => {
     const next: Record<string, Point> = {};
     for (const group of groups) {
-      const saved = narrow ? {} : positions;
-      Object.assign(next, resolveGroup(group.items, saved, widths[group.name] || 960));
+      const frame = liveFrames[group.name];
+      const canvas = widths[group.name] || (frame ? canvasInnerWidth(frame.width) : 960);
+      const saved = positionsFit(group.items, positions, canvas) ? positions : {};
+      Object.assign(next, resolveGroup(group.items, saved, canvas));
     }
     return next;
-  }, [groups, positions, widths, narrow]);
+  }, [groups, positions, widths, liveFrames]);
 
   layoutRef.current = resolved;
   ghostRef.current = ghost;
   if (!moveRef.current && !resizeRef.current) {
-    framesRef.current = narrow ? categoryFrames : liveFrames;
+    framesRef.current = reflowed ? categoryFrames : liveFrames;
   }
 
   useLayoutEffect(() => {
@@ -514,7 +578,7 @@ export function MinimalBoard({
         onPlace(drag.name, category, {
           ...layoutRef.current,
           [drag.name]: { x, y },
-        }, !narrow);
+        }, !reflowed);
       }
     }
     dragRef.current = null;
@@ -562,7 +626,7 @@ export function MinimalBoard({
   }, [categoryFrames, groups, onCategoryFrames, panelNames]);
 
   const startMove = (name: string, event: React.PointerEvent<HTMLElement>) => {
-    if (!editing || narrow || event.button !== 0) return;
+    if (!editing || reflowed || event.button !== 0) return;
     if ((event.target as HTMLElement).closest('input, button, [data-resize]')) return;
     if (renaming === name) return;
     event.preventDefault();
@@ -582,7 +646,7 @@ export function MinimalBoard({
   };
 
   const startResize = (name: string, edge: ResizeEdge, event: React.PointerEvent<HTMLElement>) => {
-    if (!editing || narrow || event.button !== 0) return;
+    if (!editing || reflowed || event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
     const frames = ensureFrames();
@@ -642,8 +706,8 @@ export function MinimalBoard({
     <div>
       {editing && (
         <p className="mb-4 text-xs text-cyan-300/90">
-          {narrow
-            ? 'On a phone, windows stack to fit the screen. Drag icons onto any blank space, including another category. Use the pencil to rename a category, and the × to take a shortcut off the board. The container keeps running.'
+          {reflowed
+            ? 'Windows rearrange to fit this browser width. Widen the window to edit the saved layout. Drag icons onto any blank space, including another category. Use the pencil to rename a category, and the × to take a shortcut off the board. The container keeps running.'
             : 'Drag icons onto any blank space, including another category. Drag Coming up, Requests, or a category by its grip or title and drop it beside another window to put them in the same row, under a shorter window to stack it in that column, or above or below to start a new row. Drag its edges or corner to change the size and height. Use the pencil to rename a category, and the × to take a shortcut off the board. The container keeps running.'}
         </p>
       )}
@@ -964,7 +1028,7 @@ export function MinimalBoard({
                 })}
               </div>
               )}
-              {editing && !narrow && (
+              {editing && !reflowed && (
                 <>
                   <div
                     data-resize="e"
