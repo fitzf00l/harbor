@@ -2,7 +2,9 @@
 
 A cyberpunk glassmorphic homelab status dashboard and instant launcher for all your **Unraid Docker containers**.
 
-![Dashboard Screenshot](./screenshot-dashboard.png)
+**Live demo:** [https://fitzf00l.github.io/harbor/](https://fitzf00l.github.io/harbor/)
+
+The demo uses sample containers, calendars, and requests. Layout edits stay in the visitor's browser.
 
 ---
 

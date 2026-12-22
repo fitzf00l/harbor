@@ -16,6 +16,7 @@ import {
   AlertTriangle
 } from 'lucide-react';
 import { ContainerItem } from '@/types/container';
+import { assetPath } from '@/lib/demo/public-demo';
 
 interface HeaderProps {
   containers: ContainerItem[];
@@ -88,7 +89,7 @@ export function Header({
         <div className="flex items-center gap-4">
           <div className="relative h-12 w-12">
             <img
-              src="/harbor.png"
+              src={assetPath('/harbor.png')}
               alt=""
               className="h-12 w-12 rounded-xl shadow-lg shadow-orange-500/20"
             />

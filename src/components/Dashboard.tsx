@@ -14,11 +14,15 @@ import { CalendarWidget } from './CalendarWidget';
 import { RequestWidget } from './RequestWidget';
 import { ContainerItem, DashboardSettings, ContainersApiResponse } from '@/types/container';
 import { compareCategories } from '@/lib/docker/presets';
+import { getDemoContainers } from '@/lib/docker/demo-data';
+import { isPublicDemo } from '@/lib/demo/public-demo';
 import { AlertCircle, RefreshCw, Layers } from 'lucide-react';
+
+const PUBLIC_DEMO = isPublicDemo();
 
 const DEFAULT_SETTINGS: DashboardSettings = {
   dashboardName: 'Harbor',
-  unraidHost: '192.168.0.180',
+  unraidHost: PUBLIC_DEMO ? 'demo.local' : '192.168.0.180',
   refreshInterval: 10,
   dockerHost: '/var/run/docker.sock',
   customUrls: {},
@@ -60,6 +64,7 @@ export function Dashboard() {
   const [isSetupGuideOpen, setIsSetupGuideOpen] = useState<boolean>(false);
   const [configReady, setConfigReady] = useState(false);
   const customizedRef = useRef(false);
+  const demoContainersRef = useRef<ContainerItem[] | null>(null);
 
   useEffect(() => {
     document.title = settings.dashboardName || 'Harbor';
@@ -69,7 +74,7 @@ export function Dashboard() {
     setSettings(next);
     localStorage.setItem('unraid_dashboard_settings', JSON.stringify(next));
     setRefreshSecondsLeft(next.refreshInterval);
-    if (!writeFile) return;
+    if (!writeFile || PUBLIC_DEMO) return;
     void fetch('/api/config', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -150,6 +155,11 @@ export function Dashboard() {
 
     (async () => {
       const local = readLocal();
+      if (PUBLIC_DEMO) {
+        applySettings(local, false);
+        setConfigReady(true);
+        return;
+      }
       try {
         const res = await fetch('/api/config');
         const file = await res.json();
@@ -208,11 +218,31 @@ export function Dashboard() {
   const fetchContainers = useCallback(async () => {
     setIsRefreshing(true);
     try {
-      const url = `/api/containers?unraidHost=${encodeURIComponent(settings.unraidHost)}${
-        settings.useDemoData ? '&demo=true' : ''
-      }`;
-      const res = await fetch(url);
-      const data: ContainersApiResponse = await res.json();
+      let data: ContainersApiResponse;
+      if (PUBLIC_DEMO) {
+        if (!demoContainersRef.current) demoContainersRef.current = getDemoContainers(settings.unraidHost);
+        data = {
+          success: true,
+          containers: demoContainersRef.current.map((container) => ({
+            ...container,
+            stats: container.stats
+              ? {
+                  ...container.stats,
+                  cpuPercent: Math.max(0.1, Math.round((container.stats.cpuPercent + (Math.random() - 0.5)) * 10) / 10),
+                }
+              : container.stats,
+          })),
+          source: 'demo',
+          connected: false,
+          unraidHost: settings.unraidHost,
+        };
+      } else {
+        const url = `/api/containers?unraidHost=${encodeURIComponent(settings.unraidHost)}${
+          settings.useDemoData ? '&demo=true' : ''
+        }`;
+        const res = await fetch(url);
+        data = await res.json();
+      }
 
       if (data.success) {
         // Apply custom URLs from settings
@@ -441,6 +471,20 @@ export function Dashboard() {
 
   // Container Action (Start, Stop, Restart)
   const handleAction = async (containerId: string, action: 'start' | 'stop' | 'restart') => {
+    if (PUBLIC_DEMO) {
+      demoContainersRef.current = (demoContainersRef.current || getDemoContainers(settings.unraidHost)).map((container) => {
+        if (container.id !== containerId) return container;
+        const running = action !== 'stop';
+        return {
+          ...container,
+          state: running ? 'running' : 'exited',
+          statusText: running ? 'Up just now' : 'Exited (0) just now',
+          health: running ? 'healthy' : 'none',
+        };
+      });
+      await fetchContainers();
+      return;
+    }
     try {
       const res = await fetch(`/api/containers/${containerId}/action`, {
         method: 'POST',
@@ -585,7 +629,13 @@ export function Dashboard() {
       {/* Main Content Area */}
       <main className="px-4 sm:px-6 w-full flex-1 py-6">
         {/* Banner notification if Docker is not connected / demo mode */}
-        {errorMessage && (
+        {PUBLIC_DEMO && (
+          <div className="mb-6 p-4 rounded-2xl bg-cyan-950/40 border border-cyan-500/30 text-cyan-100 text-xs sm:text-sm backdrop-blur-md">
+            This is a live demo with sample containers. Layout edits stay in this browser and do not touch a real Unraid server.
+          </div>
+        )}
+
+        {errorMessage && !PUBLIC_DEMO && (
           <div className="mb-6 p-4 rounded-2xl bg-amber-950/40 border border-amber-500/40 text-amber-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 backdrop-blur-md shadow-lg shadow-amber-950/20">
             <div className="flex items-center gap-3">
               <AlertCircle className="w-5 h-5 text-amber-400 shrink-0" />
@@ -611,7 +661,7 @@ export function Dashboard() {
           </div>
         )}
 
-        {connected && source !== 'demo' && viewMode !== 'minimal' && (
+        {(PUBLIC_DEMO || (connected && source !== 'demo')) && viewMode !== 'minimal' && (
           <div className="mb-6">
             <MinimalBoard
               containers={[]}
@@ -693,7 +743,7 @@ export function Dashboard() {
                   ? boardCategories.filter((name) => filteredContainers.some((container) => container.category === name))
                   : boardCategories
             }
-            panels={connected && source !== 'demo' ? boardPanels : []}
+            panels={PUBLIC_DEMO || (connected && source !== 'demo') ? boardPanels : []}
             categorySizes={settings.categorySizes}
             categoryFrames={settings.categoryFrames}
             onPlace={handlePlace}

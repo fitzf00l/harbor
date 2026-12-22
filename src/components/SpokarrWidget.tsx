@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
+import { isPublicDemo } from '@/lib/demo/public-demo';
+import { getDemoSpokarrDiscover, getDemoSpokarrRequests, searchDemoSpokarr } from '@/lib/demo/demo-widgets';
 
 interface Book {
   asin: string;
@@ -100,6 +102,10 @@ export function SpokarrWidget({
   const [searching, setSearching] = useState(false);
 
   const loadRequests = () => {
+    if (isPublicDemo()) {
+      setRequests(getDemoSpokarrRequests());
+      return;
+    }
     fetch(`/api/spokarr/requests?unraidHost=${encodeURIComponent(unraidHost)}`)
       .then(async (response) => {
         const body = (await response.json()) as { requests?: RequestItem[]; error?: string };
@@ -113,6 +119,11 @@ export function SpokarrWidget({
 
   useEffect(() => {
     loadRequests();
+    if (isPublicDemo()) {
+      setRows(getDemoSpokarrDiscover());
+      setError(null);
+      return;
+    }
     fetch(`/api/spokarr/discover?unraidHost=${encodeURIComponent(unraidHost)}`)
       .then(async (response) => {
         const body = (await response.json()) as { rows?: DiscoverRow[]; error?: string };
@@ -134,6 +145,12 @@ export function SpokarrWidget({
     }
     const handle = window.setTimeout(() => {
       setSearching(true);
+      if (isPublicDemo()) {
+        setResults(searchDemoSpokarr(trimmed));
+        setError(null);
+        setSearching(false);
+        return;
+      }
       fetch(`/api/spokarr/search?unraidHost=${encodeURIComponent(unraidHost)}&q=${encodeURIComponent(trimmed)}`)
         .then(async (response) => {
           const body = (await response.json()) as { results?: Book[]; error?: string };
@@ -151,6 +168,14 @@ export function SpokarrWidget({
 
   const requestBook = async (book: Book) => {
     setBusyAsin(book.asin);
+    if (isPublicDemo()) {
+      const mark = (entry: Book) => (entry.asin === book.asin ? { ...entry, status: 'pending' } : entry);
+      setResults((current) => current.map(mark));
+      setRows((current) => current.map((row) => ({ ...row, items: row.items.map(mark) })));
+      setRequests((current) => [{ id: `demo-${book.asin}`, asin: book.asin, title: book.title, authors: book.authors, cover: book.cover, status: 'pending' }, ...current]);
+      setBusyAsin(null);
+      return;
+    }
     try {
       const response = await fetch('/api/spokarr/requests', {
         method: 'POST',

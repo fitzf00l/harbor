@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
+import { isPublicDemo } from '@/lib/demo/public-demo';
+import { getDemoSeerrDiscover, getDemoSeerrRequests, searchDemoSeerr } from '@/lib/demo/demo-widgets';
 
 interface SearchResult {
   id: number;
@@ -100,6 +102,10 @@ export function SeerrWidget({
   const [searching, setSearching] = useState(false);
 
   const loadRequests = () => {
+    if (isPublicDemo()) {
+      setRequests(getDemoSeerrRequests());
+      return;
+    }
     fetch(`/api/seerr/requests?unraidHost=${encodeURIComponent(unraidHost)}`)
       .then(async (response) => {
         const body = (await response.json()) as { requests?: RequestItem[]; error?: string };
@@ -113,6 +119,11 @@ export function SeerrWidget({
 
   useEffect(() => {
     loadRequests();
+    if (isPublicDemo()) {
+      setRows(getDemoSeerrDiscover());
+      setError(null);
+      return;
+    }
     fetch(`/api/seerr/discover?unraidHost=${encodeURIComponent(unraidHost)}`)
       .then(async (response) => {
         const body = (await response.json()) as { rows?: DiscoverRow[]; error?: string };
@@ -134,6 +145,12 @@ export function SeerrWidget({
     }
     const handle = window.setTimeout(() => {
       setSearching(true);
+      if (isPublicDemo()) {
+        setResults(searchDemoSeerr(trimmed));
+        setError(null);
+        setSearching(false);
+        return;
+      }
       fetch(`/api/seerr/search?unraidHost=${encodeURIComponent(unraidHost)}&q=${encodeURIComponent(trimmed)}`)
         .then(async (response) => {
           const body = (await response.json()) as { results?: SearchResult[]; error?: string };
@@ -151,6 +168,14 @@ export function SeerrWidget({
 
   const requestTitle = async (item: SearchResult) => {
     setBusyId(item.id);
+    if (isPublicDemo()) {
+      const mark = (entry: SearchResult) => (entry.id === item.id && entry.mediaType === item.mediaType ? { ...entry, status: 2 } : entry);
+      setResults((current) => current.map(mark));
+      setRows((current) => current.map((row) => ({ ...row, items: row.items.map(mark) })));
+      setRequests((current) => [{ id: Date.now(), mediaType: item.mediaType, title: item.title, status: 2, mediaStatus: 2, poster: item.poster }, ...current]);
+      setBusyId(null);
+      return;
+    }
     try {
       const response = await fetch('/api/seerr/requests', {
         method: 'POST',

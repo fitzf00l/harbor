@@ -2,6 +2,8 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
+import { isPublicDemo } from '@/lib/demo/public-demo';
+import { getDemoCalendar } from '@/lib/demo/demo-widgets';
 
 type Source = 'sonarr' | 'radarr' | 'chaptarr';
 type ComingUpView = 'list' | 'calendar';
@@ -76,9 +78,11 @@ export function CalendarWidget({ unraidHost, fill = false }: { unraidHost: strin
     const query = view === 'calendar'
       ? `start=${monthStart}&end=${monthEnd}`
       : `days=${days}`;
-    fetch(`/api/calendar?unraidHost=${encodeURIComponent(unraidHost)}&${query}`)
-      .then(async (response) => {
-        const body = (await response.json()) as CalendarResponse;
+    const load = isPublicDemo()
+      ? Promise.resolve(getDemoCalendar(days, view === 'calendar' ? monthStart : undefined, view === 'calendar' ? monthEnd : undefined))
+      : fetch(`/api/calendar?unraidHost=${encodeURIComponent(unraidHost)}&${query}`).then(async (response) => (await response.json()) as CalendarResponse);
+    load
+      .then((body) => {
         if (!cancelled) {
           setData(body);
           setError(null);

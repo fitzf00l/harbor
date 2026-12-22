@@ -3,6 +3,8 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { X, RefreshCw, Copy, Check, Terminal, Download } from 'lucide-react';
 import { ContainerItem } from '@/types/container';
+import { isPublicDemo } from '@/lib/demo/public-demo';
+import { getDemoLogs } from '@/lib/demo/demo-widgets';
 
 interface LogsModalProps {
   container: ContainerItem | null;
@@ -19,6 +21,11 @@ export function LogsModal({ container, onClose }: LogsModalProps) {
   const fetchLogs = async () => {
     if (!container) return;
     setIsLoading(true);
+    if (isPublicDemo() || container.id.startsWith('demo-')) {
+      setLogs(getDemoLogs(container.name));
+      setIsLoading(false);
+      return;
+    }
     try {
       const res = await fetch(`/api/containers/${container.id}/logs?tail=${tailLines}`);
       const data = await res.json();
