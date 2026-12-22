@@ -1,0 +1,28 @@
+# Harbor layout backup
+# Edit this file, then refresh the Harbor page.
+# On this server: /mnt/user/appdata/harbor/harbor.yml
+#
+# customized: true  -> this file controls the board
+# customized: false -> Harbor keeps the layout in this browser and copies it here
+#
+# Move an icon by putting its name under another category.
+# Names in hidden stay installed; they are only taken off the board.
+
+name: Harbor
+unraidHost: 192.168.0.180
+refreshInterval: 10
+customized: false
+hidden: []
+urls: {}
+categories: {}
+order:
+  Media:
+    - Plex Media Server
+    - Kavita
+  Arr Suite:
+    - Sonarr
+    - Radarr
+    - Prowlarr
+  Downloads:
+    - qBittorrent
+    - SABnzbd

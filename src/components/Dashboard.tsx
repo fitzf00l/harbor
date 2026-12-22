@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Header } from './Header';
 import { FilterBar } from './FilterBar';
 import { ContainerCard } from './ContainerCard';
@@ -10,7 +10,10 @@ import { SettingsModal } from './SettingsModal';
 import { SetupGuideModal } from './SetupGuideModal';
 import { EditUrlModal } from './EditUrlModal';
 import { MinimalBoard } from './MinimalBoard';
+import { CalendarWidget } from './CalendarWidget';
+import { RequestWidget } from './RequestWidget';
 import { ContainerItem, DashboardSettings, ContainersApiResponse } from '@/types/container';
+import { compareCategories } from '@/lib/docker/presets';
 import { AlertCircle, RefreshCw, Layers } from 'lucide-react';
 
 const DEFAULT_SETTINGS: DashboardSettings = {
@@ -22,6 +25,10 @@ const DEFAULT_SETTINGS: DashboardSettings = {
   customCategories: {},
   hiddenContainers: [],
   containerOrder: [],
+  positions: {},
+  categoryList: [],
+  categorySizes: {},
+  categoryFrames: {},
   useDemoData: false,
 };
 
@@ -51,33 +58,150 @@ export function Dashboard() {
   const [editUrlContainer, setEditUrlContainer] = useState<ContainerItem | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const [isSetupGuideOpen, setIsSetupGuideOpen] = useState<boolean>(false);
+  const [configReady, setConfigReady] = useState(false);
+  const customizedRef = useRef(false);
 
   useEffect(() => {
     document.title = settings.dashboardName || 'Harbor';
   }, [settings.dashboardName]);
 
-  // Load saved preferences from localStorage on mount
+  const applySettings = (next: DashboardSettings, writeFile: boolean) => {
+    setSettings(next);
+    localStorage.setItem('unraid_dashboard_settings', JSON.stringify(next));
+    setRefreshSecondsLeft(next.refreshInterval);
+    if (!writeFile) return;
+    void fetch('/api/config', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: next.dashboardName,
+        unraidHost: next.unraidHost,
+        refreshInterval: next.refreshInterval,
+        customized: customizedRef.current,
+        hidden: next.hiddenContainers,
+        urls: next.customUrls,
+        categories: next.customCategories,
+        order: next.containerOrder,
+        positions: next.positions,
+        categoryList: next.categoryList,
+        categorySizes: next.categorySizes,
+        categoryFrames: next.categoryFrames,
+      }),
+    });
+  };
+
+  // Load the YAML backup. A customized file wins. Otherwise copy this browser's layout into the file once.
   useEffect(() => {
-    try {
-      const savedSettings = localStorage.getItem('unraid_dashboard_settings');
-      if (savedSettings) {
-        const parsed = JSON.parse(savedSettings) as Partial<DashboardSettings>;
-        setSettings((prev) => ({
-          ...prev,
+    let cancelled = false;
+    const savedViewMode = localStorage.getItem('unraid_dashboard_layout');
+    if (savedViewMode === 'minimal' || savedViewMode === 'grid' || savedViewMode === 'table') {
+      setViewMode(savedViewMode);
+    }
+
+    const readLocal = (): DashboardSettings => {
+      try {
+        const saved = localStorage.getItem('unraid_dashboard_settings');
+        if (!saved) return DEFAULT_SETTINGS;
+        const parsed = JSON.parse(saved) as Partial<DashboardSettings>;
+        return {
+          ...DEFAULT_SETTINGS,
           ...parsed,
-          dashboardName: parsed.dashboardName?.trim() || prev.dashboardName,
+          dashboardName: parsed.dashboardName?.trim() || DEFAULT_SETTINGS.dashboardName,
           hiddenContainers: parsed.hiddenContainers ?? [],
           containerOrder: parsed.containerOrder ?? [],
+          positions: parsed.positions ?? {},
+          categoryList: parsed.categoryList ?? [],
+          categorySizes: parsed.categorySizes ?? {},
+          categoryFrames: parsed.categoryFrames ?? {},
           customUrls: parsed.customUrls ?? {},
-        }));
+          customCategories: parsed.customCategories ?? {},
+        };
+      } catch {
+        return DEFAULT_SETTINGS;
       }
-      const savedViewMode = localStorage.getItem('unraid_dashboard_layout');
-      if (savedViewMode === 'minimal' || savedViewMode === 'grid' || savedViewMode === 'table') {
-        setViewMode(savedViewMode);
+    };
+
+    const fromFile = (file: {
+      name?: string;
+      unraidHost?: string;
+      refreshInterval?: number;
+      hidden?: string[];
+      urls?: Record<string, string>;
+      categories?: Record<string, string>;
+      order?: string[];
+      positions?: Record<string, { x: number; y: number }>;
+      categoryList?: string[];
+      categorySizes?: Record<string, { width?: number; height?: number }>;
+      categoryFrames?: Record<string, { x: number; y: number; width: number; height: number }>;
+    }, base: DashboardSettings): DashboardSettings => ({
+      ...base,
+      dashboardName: file.name?.trim() || base.dashboardName,
+      unraidHost: file.unraidHost?.trim() || base.unraidHost,
+      refreshInterval: typeof file.refreshInterval === 'number' ? file.refreshInterval : base.refreshInterval,
+      hiddenContainers: file.hidden ?? [],
+      customUrls: file.urls ?? {},
+      customCategories: file.categories ?? {},
+      containerOrder: file.order ?? [],
+      positions: file.positions ?? {},
+      categoryList: file.categoryList ?? [],
+      categorySizes: file.categorySizes ?? {},
+      categoryFrames: file.categoryFrames ?? {},
+    });
+
+    (async () => {
+      const local = readLocal();
+      try {
+        const res = await fetch('/api/config');
+        const file = await res.json();
+        if (cancelled) return;
+        customizedRef.current = file.customized === true;
+        const localHasLayout =
+          local.containerOrder.length > 0 ||
+          local.hiddenContainers.length > 0 ||
+          Object.keys(local.customCategories).length > 0 ||
+          Object.keys(local.positions).length > 0 ||
+          local.categoryList.length > 0 ||
+          Object.keys(local.categorySizes).length > 0 ||
+          Object.keys(local.categoryFrames).length > 0 ||
+          Object.keys(local.customUrls).length > 0 ||
+          (local.dashboardName && local.dashboardName !== 'Harbor');
+
+        if (file.customized) {
+          applySettings(fromFile(file, local), false);
+        } else if (localHasLayout) {
+          customizedRef.current = false;
+          await fetch('/api/config', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              name: local.dashboardName,
+              unraidHost: local.unraidHost,
+              refreshInterval: local.refreshInterval,
+              customized: false,
+              hidden: local.hiddenContainers,
+              urls: local.customUrls,
+              categories: local.customCategories,
+              order: local.containerOrder,
+              positions: local.positions,
+              categoryList: local.categoryList,
+              categorySizes: local.categorySizes,
+              categoryFrames: local.categoryFrames,
+            }),
+          });
+          if (!cancelled) applySettings(local, false);
+        } else {
+          applySettings(fromFile(file, local), false);
+        }
+      } catch {
+        if (!cancelled) applySettings(local, false);
+      } finally {
+        if (!cancelled) setConfigReady(true);
       }
-    } catch {
-      // Ignore localStorage errors
-    }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Fetch containers logic
@@ -94,10 +218,20 @@ export function Dashboard() {
         // Apply custom URLs from settings
         const processed = data.containers.map((c) => {
           const customUrl = settings.customUrls[c.id] || settings.customUrls[c.name];
-          if (customUrl) {
-            return { ...c, webUrl: customUrl, isCustomUrl: true };
+          const customCategory = settings.customCategories[c.name];
+          let category = customCategory || c.category;
+          if (settings.categoryList.length > 0 && !settings.categoryList.includes(category)) {
+            category = settings.categoryList.includes('Tools & Utilities')
+              ? 'Tools & Utilities'
+              : settings.categoryList[0];
           }
-          return c;
+          if (!customUrl && category === c.category) return c;
+          return {
+            ...c,
+            webUrl: customUrl || c.webUrl,
+            isCustomUrl: Boolean(customUrl) || c.isCustomUrl,
+            category,
+          };
         });
 
         setContainers(processed);
@@ -112,12 +246,13 @@ export function Dashboard() {
       setIsRefreshing(false);
       setRefreshSecondsLeft(settings.refreshInterval);
     }
-  }, [settings.unraidHost, settings.useDemoData, settings.customUrls, settings.refreshInterval]);
+  }, [settings.unraidHost, settings.useDemoData, settings.customUrls, settings.customCategories, settings.categoryList, settings.refreshInterval]);
 
-  // Initial fetch and on settings change
+  // Initial fetch and on settings change, after the YAML backup has loaded
   useEffect(() => {
+    if (!configReady) return;
     fetchContainers();
-  }, [fetchContainers]);
+  }, [fetchContainers, configReady]);
 
   // Auto-refresh countdown loop
   useEffect(() => {
@@ -138,9 +273,7 @@ export function Dashboard() {
 
   // Save settings handler
   const handleSaveSettings = (newSettings: DashboardSettings) => {
-    setSettings(newSettings);
-    localStorage.setItem('unraid_dashboard_settings', JSON.stringify(newSettings));
-    setRefreshSecondsLeft(newSettings.refreshInterval);
+    applySettings(newSettings, true);
   };
 
   // View mode handler
@@ -151,6 +284,7 @@ export function Dashboard() {
   };
 
   const persistLayout = (patch: Partial<DashboardSettings>) => {
+    customizedRef.current = true;
     handleSaveSettings({ ...settings, ...patch });
   };
 
@@ -164,22 +298,15 @@ export function Dashboard() {
     });
   };
 
-  const handleReorder = (draggedName: string, targetName: string) => {
-    const visible = orderedNames(
-      containers
-        .filter((container) => !settings.hiddenContainers.includes(container.name))
-        .map((container) => container.name)
+  const handlePlace = (draggedName: string, category: string, positions: Record<string, { x: number; y: number }>) => {
+    if (!category || !positions[draggedName]) return;
+    setContainers((current) =>
+      current.map((container) => (container.name === draggedName ? { ...container, category } : container))
     );
-    const nextVisible = visible.filter((name) => name !== draggedName);
-    const targetIndex = nextVisible.indexOf(targetName);
-    if (targetIndex < 0) return;
-    nextVisible.splice(targetIndex, 0, draggedName);
-
-    const hidden = settings.hiddenContainers.filter((name) => !nextVisible.includes(name));
-    const leftovers = settings.containerOrder.filter(
-      (name) => !nextVisible.includes(name) && !hidden.includes(name)
-    );
-    persistLayout({ containerOrder: [...nextVisible, ...leftovers, ...hidden] });
+    persistLayout({
+      positions: { ...settings.positions, ...positions },
+      customCategories: { ...settings.customCategories, [draggedName]: category },
+    });
   };
 
   const handleRemoveShortcut = (name: string) => {
@@ -187,6 +314,109 @@ export function Dashboard() {
       hiddenContainers: settings.hiddenContainers.includes(name)
         ? settings.hiddenContainers
         : [...settings.hiddenContainers, name],
+    });
+  };
+
+  const currentCategoryList = () => {
+    if (settings.categoryList.length > 0) return [...settings.categoryList];
+    const names = [...new Set(containers.map((container) => container.category || 'Tools & Utilities'))];
+    return names.sort(compareCategories);
+  };
+
+  const handleAddCategory = (name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const list = currentCategoryList();
+    if (trimmed === 'Coming up' || trimmed === 'Requests') return;
+    if (list.some((entry) => entry.toLowerCase() === trimmed.toLowerCase())) return;
+    const frames = { ...settings.categoryFrames };
+    if (Object.keys(frames).length > 0) {
+      const bottom = Math.max(0, ...Object.values(frames).map((frame) => frame.y + frame.height));
+      frames[trimmed] = { x: 0, y: bottom + 20, width: 960, height: 280 };
+      persistLayout({ categoryList: [...list, trimmed], categoryFrames: frames });
+      return;
+    }
+    persistLayout({ categoryList: [...list, trimmed] });
+  };
+
+  const handleRenameCategory = (from: string, to: string) => {
+    const trimmed = to.trim();
+    if (!trimmed || trimmed === from) return;
+    const list = currentCategoryList();
+    if (trimmed === 'Coming up' || trimmed === 'Requests') return;
+    if (list.some((entry) => entry !== from && entry.toLowerCase() === trimmed.toLowerCase())) return;
+    const customCategories = { ...settings.customCategories };
+    for (const container of containers) {
+      if (container.category === from) customCategories[container.name] = trimmed;
+    }
+    const categorySizes = { ...settings.categorySizes };
+    if (categorySizes[from]) {
+      categorySizes[trimmed] = categorySizes[from];
+      delete categorySizes[from];
+    }
+    const categoryFrames = { ...settings.categoryFrames };
+    if (categoryFrames[from]) {
+      categoryFrames[trimmed] = categoryFrames[from];
+      delete categoryFrames[from];
+    }
+    setContainers((current) =>
+      current.map((container) => (container.category === from ? { ...container, category: trimmed } : container))
+    );
+    if (selectedCategory === from) setSelectedCategory(trimmed);
+    persistLayout({
+      categoryList: list.map((entry) => (entry === from ? trimmed : entry)),
+      customCategories,
+      categorySizes,
+      categoryFrames,
+    });
+  };
+
+  const handleDeleteCategory = (name: string) => {
+    const list = currentCategoryList();
+    if (list.length <= 1) return;
+    const remaining = list.filter((entry) => entry !== name);
+    const fallback = remaining.includes('Tools & Utilities') ? 'Tools & Utilities' : remaining[0];
+    const members = containers.filter((container) => container.category === name);
+    if (members.length > 0) {
+      const ok = window.confirm(`Delete ${name}? Its ${members.length} shortcut${members.length === 1 ? '' : 's'} will move to ${fallback}.`);
+      if (!ok) return;
+    }
+    const customCategories = { ...settings.customCategories };
+    for (const container of members) customCategories[container.name] = fallback;
+    const categorySizes = { ...settings.categorySizes };
+    delete categorySizes[name];
+    const categoryFrames = { ...settings.categoryFrames };
+    delete categoryFrames[name];
+    setContainers((current) =>
+      current.map((container) => (container.category === name ? { ...container, category: fallback } : container))
+    );
+    if (selectedCategory === name) setSelectedCategory('All');
+    persistLayout({
+      categoryList: remaining,
+      customCategories,
+      categorySizes,
+      categoryFrames,
+    });
+  };
+
+  const handleCategoryFrames = (frames: Record<string, { x: number; y: number; width: number; height: number }>) => {
+    const panelNames = new Set(['Coming up', 'Requests']);
+    const ordered = Object.entries(frames)
+      .sort(([, a], [, b]) => a.y - b.y || a.x - b.x)
+      .map(([name]) => name)
+      .filter((name) => !panelNames.has(name));
+    const leftovers = currentCategoryList().filter((name) => !ordered.includes(name));
+    persistLayout({
+      categoryList: [...ordered, ...leftovers],
+      categoryFrames: { ...settings.categoryFrames, ...frames },
+      categorySizes: {
+        ...settings.categorySizes,
+        ...Object.fromEntries(
+          Object.entries(frames)
+            .filter(([name]) => !panelNames.has(name))
+            .map(([name, frame]) => [name, { width: frame.width, height: frame.height }])
+        ),
+      },
     });
   };
 
@@ -240,19 +470,28 @@ export function Dashboard() {
     [containers, settings.hiddenContainers]
   );
 
+  const boardCategories = useMemo(() => {
+    const names = settings.categoryList.length > 0
+      ? [...settings.categoryList]
+      : [...new Set(visibleContainers.map((container) => container.category || 'Tools & Utilities'))].sort(compareCategories);
+    for (const container of visibleContainers) {
+      const category = container.category || 'Tools & Utilities';
+      if (!names.includes(category)) names.push(category);
+    }
+    return names;
+  }, [settings.categoryList, visibleContainers]);
+
   const categoriesList = useMemo(() => {
     const map = new Map<string, number>();
+    for (const name of boardCategories) map.set(name, 0);
     visibleContainers.forEach((c) => {
       const cat = c.category || 'Other';
       map.set(cat, (map.get(cat) || 0) + 1);
     });
 
-    const list = Array.from(map.entries())
-      .map(([name, count]) => ({ name, count }))
-      .sort((a, b) => b.count - a.count);
-
+    const list = boardCategories.map((name) => ({ name, count: map.get(name) || 0 }));
     return [{ name: 'All', count: visibleContainers.length }, ...list];
-  }, [visibleContainers]);
+  }, [boardCategories, visibleContainers]);
 
   // Filter & Sort containers
   const filteredContainers = useMemo(() => {
@@ -314,6 +553,15 @@ export function Dashboard() {
       });
   }, [visibleContainers, statusFilter, selectedCategory, searchQuery, sortBy, viewMode, settings.containerOrder]);
 
+  const boardPanels = useMemo(() => {
+    const seerrUrl = containers.find((container) => /(^|[^a-z])seerr([^a-z]|$)/i.test(container.name) || container.image.toLowerCase().includes('seerr-team/seerr'))?.webUrl;
+    const spokarrUrl = containers.find((container) => /spokarr/i.test(`${container.name} ${container.image}`))?.webUrl;
+    return [
+      { name: 'Coming up', content: <CalendarWidget unraidHost={settings.unraidHost} fill /> },
+      { name: 'Requests', content: <RequestWidget unraidHost={settings.unraidHost} seerrUrl={seerrUrl} spokarrUrl={spokarrUrl} fill /> },
+    ];
+  }, [containers, settings.unraidHost]);
+
   return (
     <div className="min-h-screen flex flex-col justify-between">
       {/* Header */}
@@ -335,7 +583,7 @@ export function Dashboard() {
       />
 
       {/* Main Content Area */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 w-full flex-1 py-6">
+      <main className="px-4 sm:px-6 w-full flex-1 py-6">
         {/* Banner notification if Docker is not connected / demo mode */}
         {errorMessage && (
           <div className="mb-6 p-4 rounded-2xl bg-amber-950/40 border border-amber-500/40 text-amber-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 backdrop-blur-md shadow-lg shadow-amber-950/20">
@@ -363,6 +611,30 @@ export function Dashboard() {
           </div>
         )}
 
+        {connected && source !== 'demo' && viewMode !== 'minimal' && (
+          <div className="mb-6">
+            <MinimalBoard
+              containers={[]}
+              hidden={[]}
+              editing={false}
+              positions={{}}
+              categories={[]}
+              panels={boardPanels}
+              categorySizes={{}}
+              categoryFrames={Object.fromEntries(
+                Object.entries(settings.categoryFrames).filter(([name]) => name === 'Coming up' || name === 'Requests')
+              )}
+              onPlace={() => undefined}
+              onRemove={() => undefined}
+              onRestore={() => undefined}
+              onAddCategory={() => undefined}
+              onRenameCategory={() => undefined}
+              onDeleteCategory={() => undefined}
+              onCategoryFrames={handleCategoryFrames}
+            />
+          </div>
+        )}
+
         {/* Filter and Search Bar */}
         <FilterBar
           searchQuery={searchQuery}
@@ -383,7 +655,10 @@ export function Dashboard() {
         />
 
         {/* Container Listings (Grid or Table) */}
-        {filteredContainers.length === 0 && !(viewMode === 'minimal' && editingLayout && hiddenShortcutContainers.length > 0) ? (
+        {filteredContainers.length === 0 &&
+        !(viewMode === 'minimal' && editingLayout && hiddenShortcutContainers.length > 0) &&
+        !(viewMode === 'minimal' && selectedCategory !== 'All' && boardCategories.includes(selectedCategory)) &&
+        !(viewMode === 'minimal' && editingLayout && selectedCategory === 'All' && !searchQuery.trim() && statusFilter === 'all') ? (
           <div className="py-20 text-center glass-card rounded-2xl border border-slate-800/80 p-8 my-8">
             <div className="w-16 h-16 rounded-2xl bg-slate-900 mx-auto flex items-center justify-center border border-slate-800 text-slate-500 mb-4">
               <Layers className="w-8 h-8" />
@@ -410,9 +685,24 @@ export function Dashboard() {
             containers={filteredContainers}
             hidden={hiddenShortcutContainers}
             editing={editingLayout}
-            onReorder={handleReorder}
+            positions={settings.positions}
+            categories={
+              selectedCategory !== 'All'
+                ? boardCategories.filter((name) => name === selectedCategory)
+                : searchQuery.trim() || statusFilter !== 'all'
+                  ? boardCategories.filter((name) => filteredContainers.some((container) => container.category === name))
+                  : boardCategories
+            }
+            panels={connected && source !== 'demo' ? boardPanels : []}
+            categorySizes={settings.categorySizes}
+            categoryFrames={settings.categoryFrames}
+            onPlace={handlePlace}
             onRemove={handleRemoveShortcut}
             onRestore={handleRestoreShortcut}
+            onAddCategory={handleAddCategory}
+            onRenameCategory={handleRenameCategory}
+            onDeleteCategory={handleDeleteCategory}
+            onCategoryFrames={handleCategoryFrames}
           />
         ) : viewMode === 'grid' ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
@@ -437,7 +727,7 @@ export function Dashboard() {
 
       {/* Footer */}
       <footer className="w-full glass-panel border-t border-slate-800/80 px-6 py-4 mt-12 text-center text-xs text-slate-500">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-2">
           <p className="flex items-center gap-1.5">
             <span>Powered by</span>
             <strong className="text-orange-400 font-semibold">Unraid OS</strong>

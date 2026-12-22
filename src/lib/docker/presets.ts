@@ -49,13 +49,56 @@ export const CONTAINER_PRESETS: ContainerPreset[] = [
     description: 'Self-hosted audiobook and podcast server',
   },
   {
-    keywords: ['calibre-web', 'calibre'],
+    keywords: ['calibre-web-automated'],
+    displayName: 'Calibre-Web Automated',
+    category: 'Media',
+    defaultPort: 8083,
+    iconSlug: 'calibre-web',
+    accentColor: '#f59e0b',
+    description: 'Automated Calibre-Web library with ingest and conversion',
+  },
+  {
+    keywords: ['calibre-web'],
     displayName: 'Calibre-Web',
     category: 'Media',
     defaultPort: 8083,
     iconSlug: 'calibre-web',
     accentColor: '#ef4444',
     description: 'Clean web interface for browsing and reading e-books',
+  },
+  {
+    keywords: ['calibre'],
+    displayName: 'Calibre',
+    category: 'Media',
+    defaultPort: 8080,
+    iconSlug: 'calibre-web',
+    accentColor: '#fbbf24',
+    description: 'Ebook library manager',
+  },
+  {
+    keywords: ['kavita'],
+    displayName: 'Kavita',
+    category: 'Media',
+    defaultPort: 5000,
+    iconSlug: 'kavita',
+    accentColor: '#6366f1',
+    description: 'Digital library for manga, comics, and books',
+  },
+  {
+    keywords: ['bookorbit', 'bindery', 'grimmory'],
+    category: 'Media',
+    defaultPort: 80,
+    iconSlug: 'audiobookshelf',
+    accentColor: '#d97706',
+    description: 'Book library',
+  },
+  {
+    keywords: ['auto-m4b'],
+    category: 'Media',
+    defaultPort: 80,
+    iconSlug: 'audiobookshelf',
+    accentColor: '#d97706',
+    description: 'Audiobook chapter and m4b conversion',
   },
   {
     keywords: ['navidrome'],
@@ -148,6 +191,14 @@ export const CONTAINER_PRESETS: ContainerPreset[] = [
     iconSlug: 'jellyseerr',
     accentColor: '#8b5cf6',
     description: 'Request management tool for Jellyfin and Emby',
+  },
+  {
+    keywords: ['seerr', 'questarr', 'requestrr', 'boxarr', 'spokarr', 'dispatcharr', 'issuarr', 'chaptarr', 'kapowarr'],
+    category: 'Arr Suite',
+    defaultPort: 80,
+    iconSlug: 'overseerr',
+    accentColor: '#ec4899',
+    description: 'Request and library automation',
   },
 
   // --- DOWNLOADERS ---
@@ -413,21 +464,59 @@ export const CONTAINER_PRESETS: ContainerPreset[] = [
     accentColor: '#10b981',
     description: 'Real-time performance monitoring and observability',
   },
+  {
+    keywords: ['bookorbit-db', 'grimmory-db', 'mariadb', 'postgres', 'pgvector'],
+    category: 'Tools & Utilities',
+    defaultPort: 5432,
+    iconSlug: 'postgres',
+    accentColor: '#64748b',
+    description: 'Database for another container',
+  },
+  {
+    keywords: ['homepage', 'dashy', 'homarr', 'dashdot', 'watchtower'],
+    category: 'Monitoring & Mgmt',
+    defaultPort: 80,
+    iconSlug: 'homepage',
+    accentColor: '#38bdf8',
+    description: 'Dashboard or maintenance service',
+  },
 ];
+
+export const CATEGORY_ORDER = [
+  'Media',
+  'Arr Suite',
+  'Downloads',
+  'Smart Home',
+  'Network & Core',
+  'Cloud & Storage',
+  'Monitoring & Mgmt',
+  'Tools & Utilities',
+];
+
+export function compareCategories(a: string, b: string): number {
+  const ia = CATEGORY_ORDER.indexOf(a);
+  const ib = CATEGORY_ORDER.indexOf(b);
+  const ra = ia === -1 ? CATEGORY_ORDER.length : ia;
+  const rb = ib === -1 ? CATEGORY_ORDER.length : ib;
+  if (ra !== rb) return ra - rb;
+  return a.localeCompare(b);
+}
 
 export function findPreset(name: string, image: string): ContainerPreset | undefined {
   const cleanName = name.toLowerCase().replace(/[^a-z0-9_-]/g, '');
   const cleanImage = image.toLowerCase();
+  let best: { preset: ContainerPreset; length: number } | undefined;
 
   for (const preset of CONTAINER_PRESETS) {
     for (const keyword of preset.keywords) {
-      if (cleanName.includes(keyword) || cleanImage.includes(keyword)) {
-        return preset;
+      const key = keyword.toLowerCase();
+      if ((cleanName.includes(key) || cleanImage.includes(key)) && (!best || key.length > best.length)) {
+        best = { preset, length: key.length };
       }
     }
   }
 
-  return undefined;
+  return best?.preset;
 }
 
 export function getIconUrl(iconSlug: string): string {

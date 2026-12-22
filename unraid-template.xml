@@ -13,7 +13,7 @@
   <Category>Tools: Status: Media: Other:</Category>
   <WebUI>http://[IP]:[PORT:3000]/</WebUI>
   <TemplateURL/>
-  <Icon>https://raw.githubusercontent.com/fitzf00l/unraid-container-dashboard/main/public/harbor.png</Icon>
+  <Icon>https://raw.githubusercontent.com/fitzf00l/harbor/main/public/harbor.png</Icon>
   <ExtraParams/>
   <PostArgs/>
   <CPUset/>
@@ -23,5 +23,7 @@
   <Requires/>
   <Config Name="WebUI Port" Target="3000" Default="8473" Mode="tcp" Description="Host port for the dashboard. Container still listens on 3000." Type="Port" Display="always" Required="true" Mask="false">8473</Config>
   <Config Name="Docker Socket" Target="/var/run/docker.sock" Default="/var/run/docker.sock" Mode="ro" Description="Unraid Docker socket (read-only) for live container discovery" Type="Path" Display="always" Required="true" Mask="false">/var/run/docker.sock</Config>
+  <Config Name="Container Icons" Target="/unraid-icons" Default="/var/lib/docker/unraid/images" Mode="ro" Description="Icons Unraid already downloaded, so Harbor shows the same pictures as the Docker tab." Type="Path" Display="always" Required="false" Mask="false">/var/lib/docker/unraid/images</Config>
+  <Config Name="Harbor Config" Target="/config" Default="/mnt/user/appdata/harbor" Mode="rw" Description="Editable harbor.yml layout backup" Type="Path" Display="always" Required="false" Mask="false">/mnt/user/appdata/harbor</Config>
   <Config Name="Unraid Host IP" Target="UNRAID_HOST" Default="192.168.0.180" Mode="" Description="IP address or hostname of your Unraid server (used for link generation)" Type="Variable" Display="always" Required="true" Mask="false">192.168.0.180</Config>
 </Container>

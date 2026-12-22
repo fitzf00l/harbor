@@ -1,6 +1,8 @@
 import http from 'http';
+import os from 'os';
 import { ContainerItem, ContainerPort, ContainerState, ContainerHealth, ContainerStats } from '@/types/container';
 import { findPreset, getIconUrl } from './presets';
+import { resolveIconUrl } from './icons';
 
 interface RawDockerPort {
   IP?: string;
@@ -18,6 +20,60 @@ interface RawDockerContainer {
   Status: string;
   Ports: RawDockerPort[];
   Labels?: Record<string, string>;
+  HostConfig?: { NetworkMode?: string };
+}
+
+function publishedHostPort(ports: ContainerPort[], containerPort: number, hostNetwork: boolean): number | undefined {
+  if (hostNetwork) return containerPort;
+  const mapped = ports.find((port) => port.privatePort === containerPort && port.publicPort && port.type === 'tcp');
+  return mapped?.publicPort;
+}
+
+function resolveWebTarget(
+  unraidHost: string,
+  ports: ContainerPort[],
+  labels: Record<string, string> | undefined,
+  hostNetwork: boolean,
+  presetPort: number | undefined,
+  webPath: string,
+): { webUrl: string; primaryPort?: number } {
+  const label = labels?.['net.unraid.docker.webui']?.trim();
+  if (label) {
+    let unresolved = false;
+    let labelPort: number | undefined;
+    const webUrl = label
+      .replaceAll('[IP]', unraidHost)
+      .replace(/\[PORT:(\d+)\]/gi, (_match, rawPort: string) => {
+        const hostPort = publishedHostPort(ports, parseInt(rawPort, 10), hostNetwork);
+        if (!hostPort) {
+          unresolved = true;
+          return '';
+        }
+        if (labelPort === undefined) labelPort = hostPort;
+        return String(hostPort);
+      });
+    if (!unresolved && /^https?:\/\//i.test(webUrl) && !webUrl.includes('[PORT:')) {
+      return { webUrl, primaryPort: labelPort };
+    }
+  }
+
+  const published = ports.filter((port) => port.publicPort && port.type === 'tcp');
+  let hostPort: number | undefined;
+  if (presetPort) {
+    hostPort = publishedHostPort(ports, presetPort, hostNetwork);
+    if (!hostPort && !hostNetwork) {
+      hostPort = published.find((port) => port.publicPort === presetPort)?.publicPort;
+    }
+  }
+  if (!hostPort && published.length > 0) {
+    const webPort = published.find((port) => port.privatePort !== 5432 && port.privatePort !== 3306);
+    hostPort = webPort?.publicPort;
+  }
+  if (!hostPort) return { webUrl: '' };
+  return {
+    webUrl: `http://${unraidHost}:${hostPort}${webPath}`,
+    primaryPort: hostPort,
+  };
 }
 
 export class DockerClient {
@@ -124,42 +180,76 @@ export class DockerClient {
     }
   }
 
+  private async configuredPorts(containerId: string, fallback: ContainerPort[]): Promise<ContainerPort[]> {
+    try {
+      const inspect = await this.request<{
+        HostConfig?: { PortBindings?: Record<string, Array<{ HostIp?: string; HostPort?: string }> | null> };
+      }>(`/containers/${containerId}/json`, 'GET', 2500);
+      const bindings = inspect.HostConfig?.PortBindings;
+      if (!bindings) return fallback;
+
+      const ports: ContainerPort[] = [];
+      for (const [key, hosts] of Object.entries(bindings)) {
+        const slash = key.lastIndexOf('/');
+        const privatePort = parseInt(slash >= 0 ? key.slice(0, slash) : key, 10);
+        const type = ((slash >= 0 ? key.slice(slash + 1) : 'tcp') || 'tcp').toLowerCase() as 'tcp' | 'udp';
+        if (!Number.isFinite(privatePort)) continue;
+        if (!hosts || hosts.length === 0) {
+          ports.push({ privatePort, type });
+          continue;
+        }
+        for (const host of hosts) {
+          const publicPort = host.HostPort ? parseInt(host.HostPort, 10) : undefined;
+          ports.push({
+            privatePort,
+            publicPort: publicPort && Number.isFinite(publicPort) ? publicPort : undefined,
+            type,
+            ip: host.HostIp,
+          });
+        }
+      }
+      return ports.some((port) => port.publicPort) ? ports : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
   public async listContainers(unraidHost: string = '192.168.0.180'): Promise<ContainerItem[]> {
     const rawContainers = await this.request<RawDockerContainer[]>('/containers/json?all=1');
+    const selfId = os.hostname().toLowerCase();
 
-    return rawContainers.map((raw) => {
+    return Promise.all(rawContainers.filter((raw) => !isThisDashboard(raw, selfId)).map(async (raw) => {
       // Docker container names start with /
       const rawName = raw.Names && raw.Names.length > 0 ? raw.Names[0].replace(/^\//, '') : raw.Id.substring(0, 12);
       const image = raw.Image || '';
 
       const preset = findPreset(rawName, image);
 
-      // Parse ports
-      const ports: ContainerPort[] = (raw.Ports || []).map((p) => ({
+      // Parse ports. Stopped containers report no live mappings, so fall back
+      // to the host ports configured on the container.
+      let ports: ContainerPort[] = (raw.Ports || []).map((p) => ({
         privatePort: p.PrivatePort,
         publicPort: p.PublicPort,
         type: (p.Type || 'tcp').toLowerCase() as 'tcp' | 'udp',
         ip: p.IP,
       }));
-
-      // Find primary WebUI port
-      let primaryPort = preset?.defaultPort;
-      if (!primaryPort) {
-        // Look for publicPort mapped to tcp
-        const publicTcp = ports.find((p) => p.publicPort && p.type === 'tcp');
-        if (publicTcp && publicTcp.publicPort) {
-          primaryPort = publicTcp.publicPort;
-        } else if (ports.length > 0) {
-          primaryPort = ports[0].publicPort || ports[0].privatePort;
-        }
+      const hostNetwork = (raw.HostConfig?.NetworkMode || '').toLowerCase() === 'host';
+      if (!hostNetwork && !ports.some((port) => port.publicPort)) {
+        ports = await this.configuredPorts(raw.Id, ports);
       }
 
-      // Construct WebUI URL
-      const webPath = preset?.webPath || '';
-      let webUrl = '';
-      if (primaryPort && primaryPort > 0) {
-        webUrl = `http://${unraidHost}:${primaryPort}${webPath}`;
-      }
+      // Use the published host port. Preset defaults are container ports, and
+      // port 80 disappears from the browser address, so a guessed :80 link is wrong.
+      const resolved = resolveWebTarget(
+        unraidHost,
+        ports,
+        raw.Labels,
+        hostNetwork,
+        preset?.defaultPort,
+        preset?.webPath || '',
+      );
+      const primaryPort = resolved.primaryPort;
+      const webUrl = resolved.webUrl;
 
       // Determine state
       const state = (raw.State || 'unknown').toLowerCase() as ContainerState;
@@ -175,10 +265,9 @@ export class DockerClient {
         health = 'starting';
       }
 
-      // Icon & category
-      const iconUrl = preset
-        ? getIconUrl(preset.iconSlug)
-        : `https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/docker.png`;
+      // Prefer the icon Unraid already downloaded for the Docker tab.
+      const labelIcon = raw.Labels?.['net.unraid.docker.icon'];
+      const iconUrl = resolveIconUrl(rawName, labelIcon, preset ? getIconUrl(preset.iconSlug) : undefined);
       const category = preset?.category || 'Tools & Utilities';
       const accentColor = preset?.accentColor || '#38bdf8';
       const description = preset?.description || `Image: ${image}`;
@@ -199,7 +288,7 @@ export class DockerClient {
         accentColor,
         description,
       };
-    });
+    }));
   }
 
   public async getContainerStats(containerId: string): Promise<ContainerStats | null> {
@@ -220,8 +309,10 @@ export class DockerClient {
         cpuPercent = Math.round((cpuDelta / systemDelta) * onlineCpus * 1000) / 10;
       }
 
-      // Calculate Memory
-      const memoryUsageBytes = stats.memory_stats?.usage || 0;
+      // Match docker stats: subtract reclaimable cache from the raw usage.
+      const rawUsage = stats.memory_stats?.usage || 0;
+      const cache = stats.memory_stats?.stats?.inactive_file ?? stats.memory_stats?.stats?.cache ?? 0;
+      const memoryUsageBytes = Math.max(0, rawUsage - cache);
       const memoryLimitBytes = stats.memory_stats?.limit || 0;
       const memoryPercent = memoryLimitBytes > 0 ? Math.round((memoryUsageBytes / memoryLimitBytes) * 1000) / 10 : 0;
 
@@ -258,6 +349,14 @@ export class DockerClient {
       return `Error fetching logs: ${err instanceof Error ? err.message : 'Unknown error'}`;
     }
   }
+}
+
+function isThisDashboard(raw: RawDockerContainer, selfId: string): boolean {
+  if (/^[a-f0-9]{12}$/.test(selfId) && raw.Id.toLowerCase().startsWith(selfId)) return true;
+  const rawName = raw.Names?.[0]?.replace(/^\//, '').toLowerCase() || '';
+  if (rawName === 'unraid-container-dashboard') return true;
+  const repo = (raw.Image || '').toLowerCase().split('@')[0].split(':')[0];
+  return repo === 'unraid-container-dashboard' || repo.endsWith('/unraid-container-dashboard');
 }
 
 export const dockerClient = new DockerClient();

@@ -82,7 +82,7 @@ export function Header({
 
   return (
     <header className="w-full glass-panel border-b border-slate-800/80 px-4 sm:px-6 py-4 sticky top-0 z-30 transition-all">
-      <div className="max-w-7xl mx-auto flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+      <div className="flex flex-col xl:flex-row items-start xl:items-center justify-between gap-4">
         
         {/* Brand & Connection State */}
         <div className="flex items-center gap-4">
@@ -156,15 +156,15 @@ export function Header({
         </div>
 
         {/* Server Metrics HUD */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 w-full lg:w-auto">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 w-full xl:w-auto">
           {/* Total & Active Containers */}
-          <div className="glass-card px-3.5 py-2 rounded-xl flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
+          <div className="glass-card min-w-0 overflow-hidden px-3 py-2 rounded-xl flex items-center gap-2.5">
+            <div className="shrink-0 p-2 rounded-lg bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
               <Layers className="w-4 h-4" />
             </div>
-            <div>
-              <div className="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Containers</div>
-              <div className="text-sm font-bold text-slate-100 flex items-center gap-1.5">
+            <div className="min-w-0">
+              <div className="text-[11px] font-medium text-slate-400 uppercase tracking-wide leading-tight">Containers</div>
+              <div className="text-sm font-bold text-slate-100 flex flex-wrap items-center gap-x-1.5 leading-tight">
                 <span>{totalCount}</span>
                 <span className="text-xs text-emerald-400 font-normal">({runningCount} on)</span>
               </div>
@@ -172,13 +172,13 @@ export function Header({
           </div>
 
           {/* Running vs Stopped Pill */}
-          <div className="glass-card px-3.5 py-2 rounded-xl flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+          <div className="glass-card min-w-0 overflow-hidden px-3 py-2 rounded-xl flex items-center gap-2.5">
+            <div className="shrink-0 p-2 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
               <Activity className="w-4 h-4" />
             </div>
-            <div>
-              <div className="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Health</div>
-              <div className="text-sm font-bold text-slate-100 flex items-center gap-1.5">
+            <div className="min-w-0">
+              <div className="text-[11px] font-medium text-slate-400 uppercase tracking-wide leading-tight">Health</div>
+              <div className="text-sm font-bold text-slate-100 flex flex-wrap items-center gap-x-1.5 leading-tight">
                 <span className="text-emerald-400">{runningCount}</span>
                 <span className="text-slate-600">/</span>
                 <span className="text-red-400">{stoppedCount} off</span>
@@ -187,26 +187,26 @@ export function Header({
           </div>
 
           {/* Total Container RAM */}
-          <div className="glass-card px-3.5 py-2 rounded-xl flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+          <div className="glass-card min-w-0 overflow-hidden px-3 py-2 rounded-xl flex items-center gap-2.5">
+            <div className="shrink-0 p-2 rounded-lg bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
               <HardDrive className="w-4 h-4" />
             </div>
-            <div>
-              <div className="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Container RAM</div>
-              <div className="text-sm font-bold text-indigo-300 font-mono">
+            <div className="min-w-0">
+              <div className="text-[11px] font-medium text-slate-400 uppercase tracking-wide leading-tight">Container RAM</div>
+              <div className="text-sm font-bold text-indigo-300 font-mono leading-tight">
                 {totalMemGb} <span className="text-xs text-slate-400 font-sans">GB</span>
               </div>
             </div>
           </div>
 
           {/* Total Container CPU */}
-          <div className="glass-card px-3.5 py-2 rounded-xl flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20">
+          <div className="glass-card min-w-0 overflow-hidden px-3 py-2 rounded-xl flex items-center gap-2.5">
+            <div className="shrink-0 p-2 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20">
               <Cpu className="w-4 h-4" />
             </div>
-            <div>
-              <div className="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Active CPU</div>
-              <div className="text-sm font-bold text-amber-300 font-mono">
+            <div className="min-w-0">
+              <div className="text-[11px] font-medium text-slate-400 uppercase tracking-wide leading-tight">Active CPU</div>
+              <div className="text-sm font-bold text-amber-300 font-mono leading-tight">
                 {roundedCpu}<span className="text-xs font-sans text-slate-400">%</span>
               </div>
             </div>
@@ -214,7 +214,7 @@ export function Header({
         </div>
 
         {/* Action Controls */}
-        <div className="flex items-center gap-2 self-end lg:self-center">
+        <div className="flex items-center gap-2 self-end xl:self-center">
           {/* Quick Jump to Unraid WebGUI */}
           <a
             href={`http://${unraidHost}`}

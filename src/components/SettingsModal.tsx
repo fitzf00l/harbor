@@ -121,6 +121,17 @@ export function SettingsModal({
             </select>
           </div>
 
+          <div className="rounded-xl border border-slate-800 bg-slate-950/60 px-3.5 py-3">
+            <span className="font-semibold text-slate-200 block text-xs uppercase tracking-wider">
+              Layout backup
+            </span>
+            <p className="text-xs text-slate-400 mt-1">
+              The board is saved to <code className="text-cyan-300 font-mono">/mnt/user/appdata/harbor/harbor.yml</code>.
+              Edit that file, set <code className="text-cyan-300 font-mono">customized: true</code>, and refresh the page.
+              Until then, changes you make here are copied into the file.
+            </p>
+          </div>
+
           {/* Demo Mode Toggle */}
           <div className="pt-2 border-t border-slate-800 flex items-center justify-between">
             <div>

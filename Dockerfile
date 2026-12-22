@@ -39,7 +39,7 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 # Unraid reads these labels to show the WebUI item in the Docker tab.
 # [PORT:3000] is the host port mapped to the container's port 3000.
 LABEL net.unraid.docker.webui="http://[IP]:[PORT:3000]/" \
-      net.unraid.docker.icon="https://raw.githubusercontent.com/fitzf00l/unraid-container-dashboard/main/public/harbor.png" \
+      net.unraid.docker.icon="https://raw.githubusercontent.com/fitzf00l/harbor/main/public/harbor.png" \
       description="Harbor, an icon launcher for Unraid containers"
 
 EXPOSE 3000

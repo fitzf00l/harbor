@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
-import { ExternalLink, Terminal, RotateCw, Power, Box } from 'lucide-react';
+import { ExternalLink, Terminal, RotateCw, Power } from 'lucide-react';
 import { ContainerItem } from '@/types/container';
+import { ContainerIcon } from './ContainerIcon';
 
 interface ContainerTableProps {
   containers: ContainerItem[];
@@ -57,18 +58,12 @@ export function ContainerTable({
                   <td className="py-3.5 px-4">
                     <div className="flex items-center gap-3">
                       <div className="w-8 h-8 rounded-lg bg-slate-900 p-1 border border-slate-800 flex items-center justify-center shrink-0">
-                        {c.iconUrl ? (
-                          <img
-                            src={c.iconUrl}
-                            alt={c.name}
-                            className="w-full h-full object-contain"
-                            onError={(e) => {
-                              (e.target as HTMLElement).style.display = 'none';
-                            }}
-                          />
-                        ) : (
-                          <Box className="w-4 h-4 text-slate-500" />
-                        )}
+                        <ContainerIcon
+                          name={c.name}
+                          iconUrl={c.iconUrl}
+                          accentColor={c.accentColor}
+                          className="h-full w-full object-contain"
+                        />
                       </div>
                       <div className="min-w-0">
                         <div className="font-semibold text-slate-200 group-hover:text-cyan-300 transition-colors truncate">

@@ -43,22 +43,26 @@ The image is not on Docker Hub. Clone this repo on the server, then build it the
 
 ```bash
 cd /mnt/user/appdata
-git clone https://github.com/fitzf00l/unraid-container-dashboard.git
-cd unraid-container-dashboard
+git clone https://github.com/fitzf00l/harbor.git
+cd harbor
 docker build -t unraid-container-dashboard .
 
 docker run -d \
   --name=unraid-container-dashboard \
   --label net.unraid.docker.webui='http://[IP]:[PORT:3000]/' \
-  --label net.unraid.docker.icon='https://raw.githubusercontent.com/fitzf00l/unraid-container-dashboard/main/public/harbor.png' \
+  --label net.unraid.docker.icon='https://raw.githubusercontent.com/fitzf00l/harbor/main/public/harbor.png' \
   -p 8473:3000 \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
+  -v /var/lib/docker/unraid/images:/unraid-icons:ro \
+  -v /mnt/user/appdata/harbor:/config \
   -e UNRAID_HOST=192.168.0.180 \
   --restart unless-stopped \
   unraid-container-dashboard
 ```
 
 Then open `http://192.168.0.180:8473`.
+
+The editable layout backup is `/mnt/user/appdata/harbor/harbor.yml`. Set `customized: true` after you edit it, then refresh Harbor.
 
 ---
 
@@ -79,6 +83,8 @@ services:
     volumes:
       # Mount Unraid's Docker socket read-only for secure status monitoring
       - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/lib/docker/unraid/images:/unraid-icons:ro
+      - /mnt/user/appdata/harbor:/config
     environment:
       - UNRAID_HOST=192.168.0.180
       - NODE_ENV=production

@@ -16,6 +16,14 @@ export async function GET(request: NextRequest) {
 
       if (pingResult.connected) {
         const liveContainers = await dockerClient.listContainers(unraidHost);
+        await Promise.all(
+          liveContainers
+            .filter((container) => container.state === 'running')
+            .map(async (container) => {
+              const stats = await dockerClient.getContainerStats(container.id);
+              if (stats) container.stats = stats;
+            }),
+        );
         const response: ContainersApiResponse = {
           success: true,
           containers: liveContainers,

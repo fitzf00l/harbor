@@ -45,6 +45,10 @@ export interface DashboardSettings {
   customCategories: Record<string, string>;
   hiddenContainers: string[];
   containerOrder: string[];
+  positions: Record<string, { x: number; y: number }>;
+  categoryList: string[];
+  categorySizes: Record<string, { width?: number; height?: number }>;
+  categoryFrames: Record<string, { x: number; y: number; width: number; height: number }>;
   useDemoData: boolean;
 }
 

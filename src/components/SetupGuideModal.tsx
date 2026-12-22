@@ -30,9 +30,11 @@ docker build -t unraid-container-dashboard .
 docker run -d \\
   --name=unraid-container-dashboard \\
   --label net.unraid.docker.webui='http://[IP]:[PORT:3000]/' \\
-  --label net.unraid.docker.icon='https://raw.githubusercontent.com/fitzf00l/unraid-container-dashboard/main/public/harbor.png' \\
+  --label net.unraid.docker.icon='https://raw.githubusercontent.com/fitzf00l/harbor/main/public/harbor.png' \\
   -p 8473:3000 \\
   -v /var/run/docker.sock:/var/run/docker.sock:ro \\
+  -v /var/lib/docker/unraid/images:/unraid-icons:ro \\
+  -v /mnt/user/appdata/harbor:/config \\
   -e UNRAID_HOST=${unraidHost || '192.168.0.180'} \\
   --restart unless-stopped \\
   unraid-container-dashboard`;
@@ -46,6 +48,8 @@ docker run -d \\
     volumes:
       # Mount the Unraid docker socket (read-only for security)
       - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/lib/docker/unraid/images:/unraid-icons:ro
+      - /mnt/user/appdata/harbor:/config
     environment:
       - UNRAID_HOST=${unraidHost || '192.168.0.180'}
       - NODE_ENV=production

@@ -10,11 +10,11 @@ import {
   Check, 
   HardDrive, 
   Cpu, 
-  Box, 
   MoreVertical,
   Layers
 } from 'lucide-react';
 import { ContainerItem } from '@/types/container';
+import { ContainerIcon } from './ContainerIcon';
 
 interface ContainerCardProps {
   container: ContainerItem;
@@ -31,7 +31,6 @@ export function ContainerCard({
 }: ContainerCardProps) {
   const [copiedPort, setCopiedPort] = useState(false);
   const [isActionLoading, setIsActionLoading] = useState(false);
-  const [imageError, setImageError] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
 
   const isRunning = container.state === 'running';
@@ -88,17 +87,11 @@ export function ContainerCard({
                   boxShadow: isRunning ? `0 4px 15px -3px ${container.accentColor}30` : undefined,
                 }}
               >
-                {!imageError && container.iconUrl ? (
-                  <img
-                    src={container.iconUrl}
-                    alt={container.name}
-                    className="w-full h-full object-contain"
-                    onError={() => setImageError(true)}
-                    loading="lazy"
-                  />
-                ) : (
-                  <Box className="w-6 h-6 text-slate-400" />
-                )}
+                <ContainerIcon
+                  name={container.name}
+                  iconUrl={container.iconUrl}
+                  accentColor={container.accentColor}
+                />
               </div>
 
               {/* Status Ping Dot */}
