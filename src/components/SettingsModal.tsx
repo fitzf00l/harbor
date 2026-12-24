@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { X, Server, Clock, Globe, Save, RotateCcw, Lock } from 'lucide-react';
+import { Server, Clock, Globe, Save, RotateCcw, Lock } from 'lucide-react';
 import { DashboardSettings } from '@/types/container';
+import { ModalCloseButton } from './ModalCloseButton';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -89,12 +90,7 @@ export function SettingsModal({
               Dashboard & Unraid Settings
             </h2>
           </div>
-          <button
-            onClick={onClose}
-            className="p-1 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <ModalCloseButton onClose={onClose} />
         </div>
 
         <div className="p-6 space-y-5 text-sm text-slate-300 max-h-[70vh] overflow-y-auto">
