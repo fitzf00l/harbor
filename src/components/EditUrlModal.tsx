@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { X, Globe, Save } from 'lucide-react';
+import { Globe, Save } from 'lucide-react';
 import { ContainerItem } from '@/types/container';
+import { ModalCloseButton } from './ModalCloseButton';
 
 interface EditUrlModalProps {
   container: ContainerItem | null;
@@ -41,12 +42,7 @@ export function EditUrlModal({
               Custom Link: {container.name}
             </h3>
           </div>
-          <button
-            onClick={onClose}
-            className="p-1 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <ModalCloseButton onClose={onClose} />
         </div>
 
         <div className="p-5 space-y-3">

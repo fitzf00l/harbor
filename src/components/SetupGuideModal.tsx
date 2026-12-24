@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import { X, Copy, Check, Terminal, Layers, HelpCircle, CheckCircle } from 'lucide-react';
+import { Copy, Check, Terminal, Layers, HelpCircle, CheckCircle } from 'lucide-react';
+import { ModalCloseButton } from './ModalCloseButton';
 
 interface SetupGuideModalProps {
   isOpen: boolean;
@@ -80,12 +81,7 @@ docker run -d \\
               Unraid Setup & Deployment Guide
             </h2>
           </div>
-          <button
-            onClick={onClose}
-            className="p-1 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <ModalCloseButton onClose={onClose} />
         </div>
 
         {/* Body Content */}

@@ -3,6 +3,7 @@ import os from 'os';
 import { ContainerItem, ContainerPort, ContainerState, ContainerHealth, ContainerStats } from '@/types/container';
 import { findPreset, getIconUrl } from './presets';
 import { resolveIconUrl } from './icons';
+import { decodeDockerLogs } from './container-logs';
 
 interface RawDockerPort {
   IP?: string;
@@ -171,6 +172,55 @@ export class DockerClient {
             }
           } else {
             reject(new Error(`Docker API returned status ${res.statusCode}: ${data}`));
+          }
+        });
+      });
+
+      req.on('timeout', () => {
+        req.destroy();
+        reject(new Error(`Docker request timed out after ${timeoutMs}ms`));
+      });
+
+      req.on('error', (err) => {
+        reject(err);
+      });
+
+      req.end();
+    });
+  }
+
+  private requestBuffer(path: string, method: string = 'GET', timeoutMs: number = 4000): Promise<Buffer> {
+    return new Promise((resolve, reject) => {
+      const options: http.RequestOptions = {
+        method,
+        timeout: timeoutMs,
+        headers: {
+          'User-Agent': 'Unraid-Status-Dashboard/1.0',
+        },
+      };
+
+      if (this.httpHost) {
+        options.host = this.httpHost;
+        options.port = this.httpPort;
+        options.path = path;
+      } else if (this.socketPath) {
+        options.socketPath = this.socketPath;
+        options.path = path;
+      } else {
+        return reject(new Error('No Docker connection configuration available'));
+      }
+
+      const req = http.request(options, (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk) => {
+          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+        });
+        res.on('end', () => {
+          const data = Buffer.concat(chunks);
+          if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300) {
+            resolve(data);
+          } else {
+            reject(new Error(`Docker API returned status ${res.statusCode}: ${data.toString('utf8')}`));
           }
         });
       });
@@ -455,12 +505,8 @@ export class DockerClient {
 
   public async getContainerLogs(containerId: string, tail: number = 100): Promise<string> {
     try {
-      const raw = await this.request<string>(`/containers/${containerId}/logs?stdout=1&stderr=1&tail=${tail}`, 'GET', 5000);
-      // Clean Docker multiplexed stream header (first 8 bytes per line)
-      if (typeof raw === 'string') {
-        return raw.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
-      }
-      return String(raw);
+      const raw = await this.requestBuffer(`/containers/${containerId}/logs?stdout=1&stderr=1&tail=${tail}`, 'GET', 8000);
+      return decodeDockerLogs(raw);
     } catch (err: unknown) {
       return `Error fetching logs: ${err instanceof Error ? err.message : 'Unknown error'}`;
     }
