@@ -39,80 +39,56 @@ The demo uses sample containers, calendars, and requests. Layout edits stay in t
 
 ---
 
-## 📦 How to Deploy on Unraid
+## Install on Unraid
 
-The image is not on Docker Hub. Clone this repo on the server, then build it there.
+Harbor is not in Community Applications yet. The public image is `ghcr.io/fitzf00l/harbor:latest`. Replace `YOUR_UNRAID_IP` with this server's address.
+
+### Docker
 
 ```bash
-cd /mnt/user/appdata
-git clone https://github.com/fitzf00l/harbor.git
-cd harbor
-docker build -t unraid-container-dashboard .
-
 docker run -d \
-  --name=unraid-container-dashboard \
+  --name=Harbor \
+  --restart unless-stopped \
   --label net.unraid.docker.webui='http://[IP]:[PORT:3000]/' \
   --label net.unraid.docker.icon='https://raw.githubusercontent.com/fitzf00l/harbor/main/public/harbor.png' \
   -p 8473:3000 \
-  -v /var/run/docker.sock:/var/run/docker.sock \
+  -v /var/run/docker.sock:/var/run/docker.sock:ro \
   -v /var/lib/docker/unraid/images:/unraid-icons:ro \
   -v /mnt/user/appdata/harbor:/config \
-  -v /mnt/cache/appdata/DockerImageConfig/sonarr/config:/integrations/sonarr:ro \
-  -v /mnt/cache/appdata/DockerImageConfig/radarr/config:/integrations/radarr:ro \
-  -v /mnt/cache/appdata/DockerImageConfig/chaptarr/config:/integrations/chaptarr:ro \
-  -v /mnt/cache/appdata/DockerImageConfig/seerr/config:/integrations/seerr:ro \
-  -e UNRAID_HOST=192.168.0.180 \
-  -e TZ=America/Los_Angeles \
-  --restart unless-stopped \
-  unraid-container-dashboard
+  -e UNRAID_HOST=YOUR_UNRAID_IP \
+  ghcr.io/fitzf00l/harbor:latest
 ```
 
-Then open `http://192.168.0.180:8473`.
+Then open `http://YOUR_UNRAID_IP:8473`.
 
-The editable layout backup is `/mnt/user/appdata/harbor/harbor.yml`. Set `customized: true` after you edit it, then refresh Harbor. Login stays off unless you turn on **Require login** in Settings.
+Calendar and request widgets need one more read-only mount for each app, pointed at the folder that contains `config.xml` or Seerr `settings.json`:
 
-Spokarr uses a Harbor session file at `/mnt/user/appdata/harbor/spokarr.session`. Mount the folder that contains each app's `config.xml` or Seerr `settings.json` to `/integrations/<app>`.
+- Sonarr: `/integrations/sonarr`
+- Radarr: `/integrations/radarr`
+- Chaptarr: `/integrations/chaptarr`
+- Seerr: `/integrations/seerr`
 
----
+The layout backup is `/mnt/user/appdata/harbor/harbor.yml`. Login stays off unless **Require login** is turned on in Settings. Spokarr uses `/mnt/user/appdata/harbor/spokarr.session`.
 
-### Method 2: Docker Compose (Using Unraid Compose Manager)
+### Docker Compose
 
-Create a `docker-compose.yml`:
+Copy `docker-compose.yml`, set `UNRAID_HOST` to this server's IP, then run `docker compose up -d`.
 
-```yaml
-services:
-  harbor:
-    build: .
-    container_name: unraid-container-dashboard
-    restart: unless-stopped
-    ports:
-      - "8473:3000"
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-      - /var/lib/docker/unraid/images:/unraid-icons:ro
-      - /mnt/user/appdata/harbor:/config
-      - /mnt/cache/appdata/DockerImageConfig/sonarr/config:/integrations/sonarr:ro
-      - /mnt/cache/appdata/DockerImageConfig/radarr/config:/integrations/radarr:ro
-      - /mnt/cache/appdata/DockerImageConfig/chaptarr/config:/integrations/chaptarr:ro
-      - /mnt/cache/appdata/DockerImageConfig/seerr/config:/integrations/seerr:ro
-    environment:
-      - UNRAID_HOST=192.168.0.180
-      - TZ=America/Los_Angeles
-      - NODE_ENV=production
-    labels:
-      - net.unraid.docker.webui=http://[IP]:[PORT:3000]/
+### Unraid template
+
+The Community Applications template is `templates/harbor.xml`. Until Harbor is listed in Apps, add it by hand:
+
+1. Copy `templates/harbor.xml` to `/boot/config/plugins/dockerMan/templates-user/my-Harbor.xml`.
+2. Open the Docker tab, click **Add Container**, and choose the Harbor template.
+3. Enter this server's IP address, then apply.
+
+To build the image yourself instead of pulling it:
+
+```bash
+git clone https://github.com/fitzf00l/harbor.git
+cd harbor
+docker build -t ghcr.io/fitzf00l/harbor:latest .
 ```
-
-Then run `docker compose up -d`.
-
----
-
-### Method 3: Unraid XML Template
-
-Copy `unraid-template.xml` into your Unraid flash drive under:
-`/boot/config/plugins/dockerMan/templates-user/my-unraid-container-dashboard.xml`
-
-Then go to the **Docker** tab in Unraid and click **Add Container** to install it via the native Unraid GUI.
 
 ---
 

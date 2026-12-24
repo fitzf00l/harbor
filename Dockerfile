@@ -40,6 +40,9 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 # [PORT:3000] is the host port mapped to the container's port 3000.
 LABEL net.unraid.docker.webui="http://[IP]:[PORT:3000]/" \
       net.unraid.docker.icon="https://raw.githubusercontent.com/fitzf00l/harbor/main/public/harbor.png" \
+      org.opencontainers.image.source="https://github.com/fitzf00l/harbor" \
+      org.opencontainers.image.description="Harbor, an icon launcher for Unraid containers" \
+      org.opencontainers.image.licenses="MIT" \
       description="Harbor, an icon launcher for Unraid containers"
 
 EXPOSE 3000
