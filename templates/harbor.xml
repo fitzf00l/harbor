@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>Harbor</Name>
+  <Repository>ghcr.io/fitzf00l/harbor:latest</Repository>
+  <Registry>https://github.com/fitzf00l/harbor/pkgs/container/harbor</Registry>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/fitzf00l/harbor/issues</Support>
+  <Project>https://github.com/fitzf00l/harbor</Project>
+  <Overview>Harbor is an icon launcher and status board for Unraid Docker containers. It shows live status, opens each container web page, and can show calendars and requests when the matching app config folders are mounted.</Overview>
+  <Category>Tools:Utilities</Category>
+  <License>MIT</License>
+  <ExtraSearchTerms>dashboard launcher docker status</ExtraSearchTerms>
+  <ReadMe>https://github.com/fitzf00l/harbor/blob/main/README.md</ReadMe>
+  <Icon>https://raw.githubusercontent.com/fitzf00l/harbor/main/public/harbor.png</Icon>
+  <WebUI>http://[IP]:[PORT:3000]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/fitzf00l/harbor/main/templates/harbor.xml</TemplateURL>
+  <Requires>Docker must be enabled. Enter this server's IP address so Harbor can build container links. Calendar and request widgets also need the matching app config folder, mounted read-only.</Requires>
+  <Config Name="WebUI Port" Target="3000" Default="8473" Mode="tcp" Description="Host port for Harbor. The container listens on port 3000." Type="Port" Display="always" Required="true" Mask="false"/>
+  <Config Name="Docker Socket" Target="/var/run/docker.sock" Default="/var/run/docker.sock" Mode="ro" Description="Lets Harbor list containers and start, stop, or restart them." Type="Path" Display="always" Required="true" Mask="false"/>
+  <Config Name="Container Icons" Target="/unraid-icons" Default="/var/lib/docker/unraid/images" Mode="ro" Description="Icons Unraid already downloaded, so Harbor can show the same pictures as the Docker tab." Type="Path" Display="always" Required="false" Mask="false"/>
+  <Config Name="Harbor Config" Target="/config" Default="/mnt/user/appdata/harbor" Mode="rw" Description="Layout backup and optional login file." Type="Path" Display="always" Required="true" Mask="false"/>
+  <Config Name="Unraid Host IP" Target="UNRAID_HOST" Default="" Mode="" Description="IP address or hostname of this Unraid server. Harbor uses it for container links." Type="Variable" Display="always" Required="true" Mask="false"/>
+  <Config Name="Timezone" Target="TZ" Default="" Mode="" Description="Timezone used for calendar dates. Leave blank to use the container default." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Sonarr Config" Target="/integrations/sonarr" Default="" Mode="ro" Description="Optional. Folder that contains Sonarr config.xml." Type="Path" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Radarr Config" Target="/integrations/radarr" Default="" Mode="ro" Description="Optional. Folder that contains Radarr config.xml." Type="Path" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Chaptarr Config" Target="/integrations/chaptarr" Default="" Mode="ro" Description="Optional. Folder that contains Chaptarr config.xml." Type="Path" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Seerr Config" Target="/integrations/seerr" Default="" Mode="ro" Description="Optional. Folder that contains Seerr settings.json." Type="Path" Display="advanced" Required="false" Mask="false"/>
+</Container>

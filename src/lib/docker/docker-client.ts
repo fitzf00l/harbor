@@ -470,9 +470,12 @@ export class DockerClient {
 function isThisDashboard(raw: RawDockerContainer, selfId: string): boolean {
   if (/^[a-f0-9]{12}$/.test(selfId) && raw.Id.toLowerCase().startsWith(selfId)) return true;
   const rawName = raw.Names?.[0]?.replace(/^\//, '').toLowerCase() || '';
-  if (rawName === 'unraid-container-dashboard') return true;
+  if (rawName === 'unraid-container-dashboard' || rawName === 'harbor') return true;
   const repo = (raw.Image || '').toLowerCase().split('@')[0].split(':')[0];
-  return repo === 'unraid-container-dashboard' || repo.endsWith('/unraid-container-dashboard');
+  return repo === 'unraid-container-dashboard'
+    || repo.endsWith('/unraid-container-dashboard')
+    || repo === 'ghcr.io/fitzf00l/harbor'
+    || repo.endsWith('/fitzf00l/harbor');
 }
 
 export const dockerClient = new DockerClient();

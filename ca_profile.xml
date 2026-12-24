@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<CommunityApplications>
+  <Profile>
+    I maintain Harbor, a Docker dashboard and launcher for Unraid. Bug reports and install questions belong on the Harbor GitHub issues page.
+  </Profile>
+  <Icon>https://raw.githubusercontent.com/fitzf00l/harbor/main/public/harbor.png</Icon>
+  <WebPage>https://github.com/fitzf00l/harbor</WebPage>
+</CommunityApplications>

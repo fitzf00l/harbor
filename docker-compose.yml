@@ -1,21 +1,22 @@
 services:
   harbor:
-    build: .
-    container_name: unraid-container-dashboard
+    image: ghcr.io/fitzf00l/harbor:latest
+    container_name: Harbor
     restart: unless-stopped
     ports:
       - "8473:3000"
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
+      - /var/run/docker.sock:/var/run/docker.sock:ro
       - /var/lib/docker/unraid/images:/unraid-icons:ro
       - /mnt/user/appdata/harbor:/config
-      - /mnt/cache/appdata/DockerImageConfig/sonarr/config:/integrations/sonarr:ro
-      - /mnt/cache/appdata/DockerImageConfig/radarr/config:/integrations/radarr:ro
-      - /mnt/cache/appdata/DockerImageConfig/chaptarr/config:/integrations/chaptarr:ro
-      - /mnt/cache/appdata/DockerImageConfig/seerr/config:/integrations/seerr:ro
+      # Optional. Point each path at the folder that holds that app's config file.
+      # - /mnt/user/appdata/sonarr:/integrations/sonarr:ro
+      # - /mnt/user/appdata/radarr:/integrations/radarr:ro
+      # - /mnt/user/appdata/chaptarr:/integrations/chaptarr:ro
+      # - /mnt/user/appdata/seerr:/integrations/seerr:ro
     environment:
-      - UNRAID_HOST=192.168.0.180
-      - TZ=America/Los_Angeles
+      - UNRAID_HOST=192.168.1.10
+      - TZ=America/Chicago
       - NODE_ENV=production
     labels:
       - net.unraid.docker.webui=http://[IP]:[PORT:3000]/

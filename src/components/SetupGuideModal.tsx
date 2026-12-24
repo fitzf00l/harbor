@@ -24,43 +24,31 @@ export function SetupGuideModal({
     setTimeout(() => setCopiedKey(null), 2000);
   };
 
-  const dockerRunSnippet = `# From the folder that contains the Dockerfile
-docker build -t unraid-container-dashboard .
-
-docker run -d \\
-  --name=unraid-container-dashboard \\
+  const host = unraidHost || 'YOUR_UNRAID_IP';
+  const dockerRunSnippet = `docker run -d \\
+  --name=Harbor \\
+  --restart unless-stopped \\
   --label net.unraid.docker.webui='http://[IP]:[PORT:3000]/' \\
   --label net.unraid.docker.icon='https://raw.githubusercontent.com/fitzf00l/harbor/main/public/harbor.png' \\
   -p 8473:3000 \\
-  -v /var/run/docker.sock:/var/run/docker.sock \\
+  -v /var/run/docker.sock:/var/run/docker.sock:ro \\
   -v /var/lib/docker/unraid/images:/unraid-icons:ro \\
   -v /mnt/user/appdata/harbor:/config \\
-  -v /mnt/cache/appdata/DockerImageConfig/sonarr/config:/integrations/sonarr:ro \\
-  -v /mnt/cache/appdata/DockerImageConfig/radarr/config:/integrations/radarr:ro \\
-  -v /mnt/cache/appdata/DockerImageConfig/chaptarr/config:/integrations/chaptarr:ro \\
-  -v /mnt/cache/appdata/DockerImageConfig/seerr/config:/integrations/seerr:ro \\
-  -e UNRAID_HOST=${unraidHost || '192.168.0.180'} \\
-  -e TZ=America/Los_Angeles \\
-  --restart unless-stopped \\
-  unraid-container-dashboard`;
+  -e UNRAID_HOST=${host} \\
+  ghcr.io/fitzf00l/harbor:latest`;
 
   const dockerComposeSnippet = `services:
   harbor:
-    image: unraid-container-dashboard
-    container_name: unraid-container-dashboard
+    image: ghcr.io/fitzf00l/harbor:latest
+    container_name: Harbor
     ports:
       - "8473:3000"
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
+      - /var/run/docker.sock:/var/run/docker.sock:ro
       - /var/lib/docker/unraid/images:/unraid-icons:ro
       - /mnt/user/appdata/harbor:/config
-      - /mnt/cache/appdata/DockerImageConfig/sonarr/config:/integrations/sonarr:ro
-      - /mnt/cache/appdata/DockerImageConfig/radarr/config:/integrations/radarr:ro
-      - /mnt/cache/appdata/DockerImageConfig/chaptarr/config:/integrations/chaptarr:ro
-      - /mnt/cache/appdata/DockerImageConfig/seerr/config:/integrations/seerr:ro
     environment:
-      - UNRAID_HOST=${unraidHost || '192.168.0.180'}
-      - TZ=America/Los_Angeles
+      - UNRAID_HOST=${host}
       - NODE_ENV=production
     labels:
       - net.unraid.docker.webui=http://[IP]:[PORT:3000]/
