@@ -922,7 +922,7 @@ export function MinimalBoard({
                           aria-label={`Remove ${container.name}`}
                           onPointerDown={(event) => event.stopPropagation()}
                           onClick={() => onRemove(container.name)}
-                          className="absolute top-0 right-0 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-slate-950 text-slate-300 border border-slate-600 hover:bg-red-600 hover:text-white hover:border-red-500"
+                          className="absolute top-0 right-0 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-slate-600 bg-slate-950 text-slate-300 hover:border-red-500 hover:bg-red-600 hover:text-white sm:h-6 sm:w-6"
                         >
                           <X className="h-3 w-3" />
                         </button>
